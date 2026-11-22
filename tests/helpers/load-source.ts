@@ -22,6 +22,11 @@ export function createSourceLoader(overrides: Record<string, unknown>) {
     const require = createRequire(path);
     new Function("require", "module", "exports", compiled)((name: string) => {
       if (Object.hasOwn(overrides, name)) return overrides[name];
+      if (name === "@/components/layout/locale-provider" && Object.hasOwn(overrides, "react")) {
+        // Imperative component fixtures supply React hooks without a rendered provider tree.
+        const { messageTranslator } = load<typeof import("../../lib/locale-messages.ts")>("lib/locale-messages.ts");
+        return { useLocale: () => "en", useTranslation: () => messageTranslator("en") };
+      }
       if (name.startsWith("@/") || name.startsWith(".")) {
         let dependency = name.startsWith("@/") ? resolve(root, name.slice(2)) : resolve(dirname(path), name);
         if (!extname(dependency)) dependency += existsSync(`${dependency}.ts`) ? ".ts" : ".tsx";

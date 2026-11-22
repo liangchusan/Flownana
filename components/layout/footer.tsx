@@ -1,9 +1,13 @@
 import { PublicCampaignLink as Link } from "@/components/analytics/public-campaign-link";
+
+import { useLocale, useTranslation } from "@/components/layout/locale-provider";
 import { PricingTrigger } from "@/components/pricing/pricing-trigger";
 import { Logo } from "@/components/ui/logo";
 import { PrivacySettingsTrigger } from "@/components/analytics/privacy-settings-trigger";
 
 export function Footer({ variant = "dark" }: { variant?: "dark" | "light" }) {
+  const locale = useLocale();
+  const t = useTranslation();
   const light = variant === "light";
   const linkClassName = `transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:opacity-80 ${light ? "hover:text-foreground" : "hover:text-white"}`;
   return (
@@ -25,40 +29,40 @@ export function Footer({ variant = "dark" }: { variant?: "dark" | "light" }) {
           </div>
 
           <div>
-            <h3 className={`mb-4 font-semibold ${light ? "text-foreground" : "text-white"}`}>Products</h3>
+            <h3 className={`mb-4 font-semibold ${light ? "text-foreground" : "text-white"}`}>{t("Products")}</h3>
             <ul className="space-y-2 text-sm">
               <li>
                 <Link href="/video" className={linkClassName}>
-                  AI Video
+                  {t("AI Video")}
                 </Link>
               </li>
               <li>
                 <Link href="/image" className={linkClassName}>
-                  AI Image
+                  {t("AI Image")}
                 </Link>
               </li>
             </ul>
           </div>
 
           <div>
-            <h3 className={`mb-4 font-semibold ${light ? "text-foreground" : "text-white"}`}>Company</h3>
+            <h3 className={`mb-4 font-semibold ${light ? "text-foreground" : "text-white"}`}>{t("Company")}</h3>
             <ul className="space-y-2 text-sm">
               <li>
-                <PricingTrigger className={linkClassName}>Pricing</PricingTrigger>
+                <PricingTrigger className={linkClassName}>{t("Pricing")}</PricingTrigger>
               </li>
               <li>
                 <Link href="/contact" className={linkClassName}>
-                  Contact Us
+                  {locale === "en" ? t("Contact Us") : t("{label} (English)", { label: t("Contact Us") })}
                 </Link>
               </li>
               <li>
                 <Link href="/privacy-policy" className={linkClassName}>
-                  Privacy Policy
+                  {locale === "en" ? t("Privacy Policy") : t("{label} (English)", { label: t("Privacy Policy") })}
                 </Link>
               </li>
               <li>
                 <Link href="/terms-of-service" className={linkClassName}>
-                  Terms of Service
+                  {locale === "en" ? t("Terms of Service") : t("{label} (English)", { label: t("Terms of Service") })}
                 </Link>
               </li>
             </ul>
@@ -66,7 +70,7 @@ export function Footer({ variant = "dark" }: { variant?: "dark" | "light" }) {
         </div>
 
         <div className={`mt-8 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t pt-8 text-center text-sm ${light ? "border-border" : "border-white/10"}`}>
-          <p>Copyright © {new Date().getFullYear()} Flownana. All rights reserved.</p>
+          <p>{t("Copyright ©")} {new Date().getFullYear()} {t("Flownana. All rights reserved.")}</p>
           <PrivacySettingsTrigger className={`min-h-11 rounded-ui px-1 ${linkClassName}`} />
         </div>
       </div>

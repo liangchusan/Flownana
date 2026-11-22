@@ -1,4 +1,6 @@
 "use client";
+
+import { useLocale, useTranslation } from "@/components/layout/locale-provider";
 import { InputMedia } from "@/components/creation/input-media";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -22,6 +24,7 @@ import { Modal } from "@/components/ui/modal";
 import { MediaPreviewModal } from "@/components/ui/media-preview-modal";
 import { ResilientMedia } from "@/components/ui/resilient-media";
 import { useToast } from "@/components/blocks/app-toast-provider";
+import { translateGenerationMessage, type Translate } from "@/lib/locale-messages";
 import { creationIdentity, formatConversationTimestamp, formatProcessingDuration, getCreationRunRemovalTarget, shouldShowConversationTimestamp, type CreationHistoryItem } from "@/lib/creation-history";
 import { getCreationParameters } from "@/lib/creation-details";
 import { buildCreationDownloadPath } from "@/lib/creation-download";
@@ -89,6 +92,7 @@ export function VideoResult({
   audioDisabled: boolean;
   onOpen: () => void;
 }) {
+  const t = useTranslation();
   const ref = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
@@ -145,7 +149,7 @@ export function VideoResult({
   };
 
   return (
-    <ResilientMedia creationId={creationId} url={url} label="Video" className="max-w-lg rounded-ui-lg">
+    <ResilientMedia creationId={creationId} url={url} label={t("Video")} className="max-w-lg rounded-ui-lg">
       {({ src, onError, onReady }) => (
         <div onMouseEnter={play} onMouseLeave={reset} className="group/video relative inline-flex max-w-full overflow-hidden rounded-ui-lg bg-surface-dark focus-within:ring-2 focus-within:ring-primary">
           <video
@@ -168,9 +172,9 @@ export function VideoResult({
             aria-label={prompt}
             className="pointer-events-none h-auto max-h-[30rem] w-auto max-w-full object-contain"
           />
-          <button type="button" onClick={onOpen} className="absolute inset-0 z-10 focus-visible:outline-none" aria-label={`Open video preview: ${prompt}`} />
+          <button type="button" onClick={onOpen} className="absolute inset-0 z-10 focus-visible:outline-none" aria-label={t("Open video preview: {name}", { name: prompt })} />
           <div className="absolute inset-x-0 bottom-0 z-20 flex items-center gap-2 bg-gradient-to-t from-stone-950/90 via-stone-950/65 to-transparent px-2 pb-2 pt-8 text-white opacity-100 transition-all duration-300 sm:translate-y-1 sm:opacity-0 sm:group-hover/video:translate-y-0 sm:group-hover/video:opacity-100 sm:group-focus-within/video:translate-y-0 sm:group-focus-within/video:opacity-100">
-            <button type="button" onClick={togglePlayback} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 transition-all duration-300 hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label={playing ? "Pause video" : "Play video"}>
+            <button type="button" onClick={togglePlayback} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 transition-all duration-300 hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label={playing ? t("Pause video") : t("Play video")}>
               {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
             </button>
             <span className="shrink-0 text-[11px] font-medium tabular-nums">{formatMediaTime(currentTime)} / {formatMediaTime(duration)}</span>
@@ -186,9 +190,9 @@ export function VideoResult({
                 if (ref.current) ref.current.currentTime = nextTime;
               }}
               className="creation-video-progress min-w-16 flex-1"
-              aria-label="Video progress"
+              aria-label={t("Video progress")}
             />
-            <button type="button" onClick={toggleMuted} disabled={audioDisabled} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 transition-all duration-300 hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-white/10" aria-label={audioDisabled ? "This video has no audio" : muted ? "Turn sound on" : "Mute video"} title={audioDisabled ? "No audio" : muted ? "Turn sound on" : "Mute video"}>
+            <button type="button" onClick={toggleMuted} disabled={audioDisabled} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 transition-all duration-300 hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-white/10" aria-label={audioDisabled ? t("This video has no audio") : muted ? t("Turn sound on") : t("Mute video")} title={audioDisabled ? t("No audio") : muted ? t("Turn sound on") : t("Mute video")}>
               {muted || audioDisabled ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             </button>
           </div>
@@ -209,10 +213,11 @@ export function ResultOverlayActions({
   onDownload: () => void;
   onDelete: () => void;
 }) {
+  const t = useTranslation();
   const actions = [
-    ...(showReference ? [{ label: "Reference", icon: AtSign, action: onReference }] : []),
-    { label: "Download", icon: Download, action: onDownload },
-    { label: "Delete", icon: Trash2, action: onDelete },
+    ...(showReference ? [{ label: t("Reference"), icon: AtSign, action: onReference }] : []),
+    { label: t("Download"), icon: Download, action: onDownload },
+    { label: t("Delete"), icon: Trash2, action: onDelete },
   ];
   return (
     <div className="absolute right-2 top-2 z-20 flex items-center gap-1 opacity-100 transition-all duration-300 sm:translate-y-1 sm:opacity-0 sm:group-hover/result:translate-y-0 sm:group-hover/result:opacity-100 sm:group-focus-within/result:translate-y-0 sm:group-focus-within/result:opacity-100">
@@ -248,6 +253,7 @@ function ResultActions({
 }
 
 function RunStatus({ run }: { run: WorkspaceRun }) {
+  const t = useTranslation();
   const uncertain = run.creations.some((creation) => creation.statusUncertain);
   const isProcessing = run.creations.some((creation) => ACTIVE_STATUSES.has(creation.status));
   const hasFailed = run.creations.some((creation) => creation.status === "failed");
@@ -267,8 +273,7 @@ function RunStatus({ run }: { run: WorkspaceRun }) {
   const startedAt = new Date(run.createdAt).getTime();
   const liveDuration = Number.isFinite(startedAt) ? Math.max(0, now - startedAt) : undefined;
   const duration = isProcessing ? liveDuration : savedDuration;
-  const label = uncertain ? "Status unavailable" : isProcessing ? "Processing" : hasFailed ? "Failed" : "Processed";
-  const connector = isProcessing ? "" : hasFailed ? " after" : " in";
+  const label = uncertain ? t("Status unavailable") : isProcessing ? t("Processing") : hasFailed ? t("Failed") : t("Processed");
   const statusClassName = isProcessing
     ? "text-sm font-medium text-muted-foreground"
     : hasFailed
@@ -278,7 +283,7 @@ function RunStatus({ run }: { run: WorkspaceRun }) {
   return (
     <div className="border-b border-border pb-3">
       <p className={statusClassName}>
-        {label}{!uncertain && duration !== undefined ? `${connector} ${formatProcessingDuration(duration)}` : ""}
+        {uncertain || duration === undefined ? label : isProcessing ? `${label} ${formatProcessingDuration(duration)}` : t(hasFailed ? "Failed after {time}" : "Processed in {time}", { time: formatProcessingDuration(duration) })}
       </p>
     </div>
   );
@@ -291,11 +296,12 @@ function PendingResult({
   creation: CreationHistoryItem;
   compactPortrait?: boolean;
 }) {
+  const t = useTranslation();
   if (creation.type === "music") {
     return (
       <div className="creation-loading-sea relative flex min-h-32 w-full max-w-lg items-center justify-center overflow-hidden rounded-ui-lg">
         <span className="creation-loading-vessel" aria-hidden="true"><Logo size="lg" showText={false} /></span>
-        <span className="sr-only">Creating audio</span>
+        <span className="sr-only">{t("Creating audio")}</span>
       </div>
     );
   }
@@ -305,7 +311,7 @@ function PendingResult({
   return (
     <div className={`creation-loading-sea relative flex items-center justify-center overflow-hidden rounded-ui-lg ${layoutClassName}`}>
       <span className="creation-loading-vessel" aria-hidden="true"><Logo size="lg" showText={false} /></span>
-      <span className="sr-only">Creating {creation.type}</span>
+      <span className="sr-only">{t("Creating")} {t(creation.type === "image" ? "Image" : "Video")}</span>
     </div>
   );
 }
@@ -317,6 +323,7 @@ function DeletedResult({
   creation: CreationHistoryItem;
   compactPortrait?: boolean;
 }) {
+  const t = useTranslation();
   return (
     <div
       className={`flex items-center justify-center rounded-ui-lg border border-dashed border-border bg-surface-soft px-4 text-center text-muted-foreground ${getResultFrameLayoutClassName(creation, compactPortrait)}`}
@@ -325,7 +332,7 @@ function DeletedResult({
         <span className="flex h-10 w-10 items-center justify-center rounded-full bg-background">
           <Trash2 className="h-4 w-4" />
         </span>
-        <span className="text-xs font-medium">Media deleted</span>
+        <span className="text-xs font-medium">{t("Media deleted")}</span>
       </div>
     </div>
   );
@@ -351,21 +358,21 @@ function getResultFrameLayoutClassName(
           : "aspect-square w-full max-w-lg";
 }
 
-function getRunMetadata(run: WorkspaceRun) {
+function getRunMetadata(run: WorkspaceRun, t: Translate) {
   const parameters = getCreationParameters(run.creations[0]);
   if (!parameters) return [];
   const values: string[] = [];
   if (parameters.model) values.push(parameters.model);
   if (run.type === "image") {
-    if (parameters.aspectRatio) values.push(parameters.aspectRatio);
+    if (parameters.aspectRatio) values.push(t(parameters.aspectRatio));
     if (parameters.resolution) values.push(parameters.resolution);
     const outputCount = Math.max(...run.creations.map((creation) => creation.parameters?.outputCount || 1));
-    if (outputCount > 1) values.push(`${outputCount} outputs`);
+    if (outputCount > 1) values.push(t("{count} outputs", { count: outputCount }));
   } else if (run.type === "video") {
-    if (parameters.aspectRatio) values.push(parameters.aspectRatio);
+    if (parameters.aspectRatio) values.push(t(parameters.aspectRatio));
     if (parameters.resolution) values.push(parameters.resolution);
-    if (parameters.duration !== undefined) values.push(`${parameters.duration}s`);
-    if (parameters.audio) values.push(`Sound ${parameters.audio}`);
+    if (parameters.duration !== undefined) values.push(t("{count} seconds", { count: parameters.duration }));
+    if (parameters.audio) values.push(t("Sound {state}", { state: t(parameters.audio) }));
   } else if (parameters.mode) {
     values.push(parameters.mode);
   }
@@ -385,6 +392,8 @@ export function CreationStream({
   onDetails: (run: WorkspaceRun) => void;
   onChange: (identity: string, patch: Partial<CreationHistoryItem>) => void;
 }) {
+  const locale = useLocale();
+  const t = useTranslation();
   const { showToast } = useToast();
   const { capture } = useAccountOperation();
   const [mutating, setMutating] = useState(false);
@@ -431,7 +440,7 @@ export function CreationStream({
       setPendingDelete(null);
       setViewer(null);
     } catch (error) {
-      if (!isAccountOperationCancelled(error)) showToast({ title: "Could not delete media", message: error instanceof Error ? error.message : "Please try again.", variant: "error" });
+      if (!isAccountOperationCancelled(error)) showToast({ title: t("Could not delete media"), message: error instanceof Error ? t(error.message) : t("Please try again."), variant: "error" });
     } finally { setMutating(false); }
   };
   const removeRun = async () => {
@@ -448,13 +457,13 @@ export function CreationStream({
     });
     operation.assertCurrent();
     if (!response.ok) {
-      showToast({ title: "Could not remove record", message: "Please try again.", variant: "error" });
+      showToast({ title: t("Could not remove record"), message: t("Please try again."), variant: "error" });
       return;
     }
     pendingRemove.creations.forEach((creation) => onChange(creationIdentity(creation), { parameters: { ...creation.parameters, hiddenFromRecent: true } }));
     setPendingRemove(null);
     } catch (error) {
-      if (!isAccountOperationCancelled(error)) showToast({ title: "Could not remove record", message: "Please try again.", variant: "error" });
+      if (!isAccountOperationCancelled(error)) showToast({ title: t("Could not remove record"), message: t("Please try again."), variant: "error" });
     } finally { setMutating(false); }
   };
 
@@ -462,8 +471,8 @@ export function CreationStream({
     return (
       <div className="flex min-h-[45vh] flex-col items-center justify-center px-6 pb-72 text-center sm:pb-64">
         <div className="flex h-14 w-14 items-center justify-center rounded-ui-xl bg-surface-soft text-muted-foreground"><ImageIcon className="h-6 w-6" /></div>
-        <h2 className="mt-5 font-display text-2xl font-medium text-foreground">Create your first piece</h2>
-        <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">Describe an image, video, or sound below. Every request stays paired with its result.</p>
+        <h2 className="mt-5 font-display text-2xl font-medium text-foreground">{t("Create your first piece")}</h2>
+        <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">{t("Describe an image, video, or sound below. Every request stays paired with its result.")}</p>
       </div>
     );
   }
@@ -472,7 +481,7 @@ export function CreationStream({
     <div className="mx-auto w-full max-w-5xl space-y-12 px-4 pb-96 pt-8 sm:px-6 sm:pb-80 lg:px-8 lg:pb-72">
       {runs.map((run, runIndex) => {
         const cells = [...run.creations];
-        const metadata = getRunMetadata(run);
+        const metadata = getRunMetadata(run, t);
         const firstCreation = run.creations[0];
         const isFourPortraits =
           run.type === "image" &&
@@ -491,7 +500,7 @@ export function CreationStream({
           <div key={run.id} className="space-y-8">
           {showTimestamp && (
             <p className="text-center text-xs font-normal text-stone-400">
-              {formatConversationTimestamp(run.createdAt)}
+              {formatConversationTimestamp(run.createdAt, undefined, locale)}
             </p>
           )}
           <article className="space-y-6">
@@ -532,20 +541,20 @@ export function CreationStream({
                     );
                   }
                   if (creation.statusUncertain) {
-                    return <div key={key} role="status" className="max-w-lg rounded-ui-lg bg-surface-soft px-4 py-3"><p className="text-sm font-medium">Status unavailable</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{creation.error}</p></div>;
+                    return <div key={key} role="status" className="max-w-lg rounded-ui-lg bg-surface-soft px-4 py-3"><p className="text-sm font-medium">{t("Status unavailable")}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{creation.error && t(creation.error)}</p></div>;
                   }
                   if (ACTIVE_STATUSES.has(creation.status)) {
                     return <PendingResult key={key} creation={creation} compactPortrait={isFourPortraits} />;
                   }
                   if (creation.status === "failed") {
-                    return <div key={key} className="max-w-lg rounded-ui-lg bg-destructive/5 px-4 py-3"><p className="text-sm font-medium text-destructive">Generation failed</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{creation.error || "Please reprompt and try again."}</p>{creation.parameters?.templateId && <button type="button" onClick={() => onReprompt(creation)} className="mt-3 min-h-11 rounded-ui border border-border px-3 text-sm transition-all duration-300 hover:bg-surface-soft">Review paid retry</button>}</div>;
+                    return <div key={key} className="max-w-lg rounded-ui-lg bg-destructive/5 px-4 py-3"><p className="text-sm font-medium text-destructive">{t("Generation failed")}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{translateGenerationMessage(t, creation.error || "Please reprompt and try again.")}</p>{creation.parameters?.templateId && <button type="button" onClick={() => onReprompt(creation)} className="mt-3 min-h-11 rounded-ui border border-border px-3 text-sm transition-all duration-300 hover:bg-surface-soft">{t("Review paid retry")}</button>}</div>;
                   }
                   if (!url) return null;
                   return (
                     <div key={key} className={`group/result relative min-w-0 ${creation.type === "music" || isFourPortraits ? "w-full" : "w-fit max-w-full"} ${creation.type === "music" ? "max-w-lg" : ""}`}>
                       {creation.parameters?.templateDirection && <p className="mb-2 text-sm font-medium">{creation.parameters.templateDirection}</p>}
-                      {creation.parameters?.templateId && creation.status === "success" && <button type="button" onClick={() => onReprompt(creation)} className="mb-2 min-h-11 rounded-ui border border-border px-3 text-sm transition-all duration-300 hover:bg-surface-soft focus-visible:ring-2 focus-visible:ring-primary">Continue editing</button>}
-                      {creation.type === "image" ? <ResilientMedia creationId={creation.taskId || creation.id} url={url} label="Image" className="max-w-lg rounded-ui-lg">{({ src, onError, onReady }) => <button type="button" onClick={() => setViewer({ creation, url })} className={`inline-flex max-w-full overflow-hidden rounded-ui-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${isFourPortraits ? "w-full" : ""}`}><img src={src} alt={creation.prompt} onError={onError} onLoad={onReady} className={`h-auto max-h-[30rem] max-w-full object-contain ${isFourPortraits ? "w-full" : "w-auto"}`} /></button>}</ResilientMedia> : creation.type === "video" ? <VideoResult creationId={creation.taskId || creation.id} url={url} prompt={creation.prompt} audioDisabled={getCreationParameters(creation)?.audio?.toLowerCase() === "off"} onOpen={() => setViewer({ creation, url })} /> : <div className="relative w-full max-w-lg"><ResilientMedia creationId={creation.taskId || creation.id} url={url} label="Audio" className="min-h-0 rounded-ui-lg py-4">{({ src, onError, onReady }) => <audio src={src} controls onError={onError} onCanPlay={onReady} className="w-full" />}</ResilientMedia></div>}
+                      {creation.parameters?.templateId && creation.status === "success" && <button type="button" onClick={() => onReprompt(creation)} className="mb-2 min-h-11 rounded-ui border border-border px-3 text-sm transition-all duration-300 hover:bg-surface-soft focus-visible:ring-2 focus-visible:ring-primary">{t("Continue editing")}</button>}
+                      {creation.type === "image" ? <ResilientMedia creationId={creation.taskId || creation.id} url={url} label={t("Image")} className="max-w-lg rounded-ui-lg">{({ src, onError, onReady }) => <button type="button" onClick={() => setViewer({ creation, url })} className={`inline-flex max-w-full overflow-hidden rounded-ui-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${isFourPortraits ? "w-full" : ""}`}><img src={src} alt={creation.prompt} onError={onError} onLoad={onReady} className={`h-auto max-h-[30rem] max-w-full object-contain ${isFourPortraits ? "w-full" : "w-auto"}`} /></button>}</ResilientMedia> : creation.type === "video" ? <VideoResult creationId={creation.taskId || creation.id} url={url} prompt={creation.prompt} audioDisabled={getCreationParameters(creation)?.audio?.toLowerCase() === "off"} onOpen={() => setViewer({ creation, url })} /> : <div className="relative w-full max-w-lg"><ResilientMedia creationId={creation.taskId || creation.id} url={url} label={t("Audio")} className="min-h-0 rounded-ui-lg py-4">{({ src, onError, onReady }) => <audio src={src} controls onError={onError} onCanPlay={onReady} className="w-full" />}</ResilientMedia></div>}
                       <ResultActions creation={creation} url={url} onReference={() => onReference(creation, url)} onDelete={() => setPendingDelete({ creation, url })} />
                     </div>
                   );
@@ -553,11 +562,11 @@ export function CreationStream({
               </div>
 
               <div className="flex flex-wrap items-center gap-1">
-                <button type="button" onClick={() => onReprompt(run.creations[0])} className="flex h-9 items-center gap-1.5 rounded-ui px-2.5 text-xs font-medium text-muted-foreground transition-all duration-300 hover:bg-surface-soft hover:text-foreground"><RefreshCw className="h-4 w-4" />Reprompt</button>
-                <button type="button" onClick={() => onDetails(run)} className="flex h-9 items-center gap-1.5 rounded-ui px-2.5 text-xs font-medium text-muted-foreground transition-all duration-300 hover:bg-surface-soft hover:text-foreground"><Settings2 className="h-4 w-4" />Details</button>
+                <button type="button" onClick={() => onReprompt(run.creations[0])} className="flex h-9 items-center gap-1.5 rounded-ui px-2.5 text-xs font-medium text-muted-foreground transition-all duration-300 hover:bg-surface-soft hover:text-foreground"><RefreshCw className="h-4 w-4" />{t("Reprompt")}</button>
+                <button type="button" onClick={() => onDetails(run)} className="flex h-9 items-center gap-1.5 rounded-ui px-2.5 text-xs font-medium text-muted-foreground transition-all duration-300 hover:bg-surface-soft hover:text-foreground"><Settings2 className="h-4 w-4" />{t("Details")}</button>
                 <div className="relative">
-                  <button type="button" onClick={() => setOpenMenu(openMenu === run.id ? null : run.id)} className="flex h-9 w-9 items-center justify-center rounded-ui text-muted-foreground transition-all duration-300 hover:bg-surface-soft hover:text-foreground" aria-label="More actions" aria-haspopup="menu" aria-expanded={openMenu === run.id}><Ellipsis className="h-4 w-4" /></button>
-                  {openMenu === run.id && <div role="menu" className="absolute bottom-11 right-0 z-20 w-48 rounded-ui-lg border border-border bg-background p-1 shadow-float"><button ref={removeActionRef} role="menuitem" type="button" onClick={() => { setOpenMenu(null); setPendingRemove(run); }} className="flex w-full items-center gap-2 rounded-ui px-3 py-2 text-left text-xs text-destructive transition-all duration-300 hover:bg-destructive/5"><Trash2 className="h-4 w-4" />Remove from recent</button></div>}
+                  <button type="button" onClick={() => setOpenMenu(openMenu === run.id ? null : run.id)} className="flex h-9 w-9 items-center justify-center rounded-ui text-muted-foreground transition-all duration-300 hover:bg-surface-soft hover:text-foreground" aria-label={t("More actions")} aria-haspopup="menu" aria-expanded={openMenu === run.id}><Ellipsis className="h-4 w-4" /></button>
+                  {openMenu === run.id && <div role="menu" className="absolute bottom-11 right-0 z-20 w-48 rounded-ui-lg border border-border bg-background p-1 shadow-float"><button ref={removeActionRef} role="menuitem" type="button" onClick={() => { setOpenMenu(null); setPendingRemove(run); }} className="flex w-full items-center gap-2 rounded-ui px-3 py-2 text-left text-xs text-destructive transition-all duration-300 hover:bg-destructive/5"><Trash2 className="h-4 w-4" />{t("Remove from recent")}</button></div>}
                 </div>
               </div>
             </section>
@@ -566,13 +575,13 @@ export function CreationStream({
         );
       })}
 
-      {viewer && <MediaPreviewModal creationId={viewer.creation.taskId || viewer.creation.id} url={viewer.url} type={viewer.creation.type === "music" ? "audio" : viewer.creation.type} alt={viewer.creation.prompt || "Generated media"} prompt={viewer.creation.prompt} onClose={() => setViewer(null)} />}
+      {viewer && <MediaPreviewModal creationId={viewer.creation.taskId || viewer.creation.id} url={viewer.url} type={viewer.creation.type === "music" ? "audio" : viewer.creation.type} alt={viewer.creation.prompt || t("Generated media")} prompt={viewer.creation.prompt} onClose={() => setViewer(null)} />}
       {(pendingDelete || pendingRemove) && (
-        <Modal onClose={() => { setPendingDelete(null); setPendingRemove(null); }} className="fixed inset-0 z-[80] flex items-center justify-center bg-foreground/25 p-4" aria-label={pendingDelete ? "Delete this media?" : "Remove this record from recent?"}>
+        <Modal onClose={() => { setPendingDelete(null); setPendingRemove(null); }} className="fixed inset-0 z-[80] flex items-center justify-center bg-foreground/25 p-4" aria-label={pendingDelete ? t("Delete this media?") : t("Remove this record from recent?")}>
           <div className="w-full max-w-md rounded-ui-xl border border-border bg-background p-6 shadow-float">
-            <h2 className="text-lg font-medium text-foreground">{pendingDelete ? "Delete this media?" : "Remove this record from recent?"}</h2>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{pendingDelete ? "The media will disappear from Create and Assets. A compact deleted placeholder will remain in this record." : "The Prompt and Result record will leave Create. Successful media remains available in Assets."}</p>
-            <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => { setPendingDelete(null); setPendingRemove(null); }}>Cancel</Button><Button type="button" onClick={pendingDelete ? deleteMedia : removeRun} className="bg-destructive text-white hover:bg-destructive/90">Confirm</Button></div>
+            <h2 className="text-lg font-medium text-foreground">{pendingDelete ? t("Delete this media?") : t("Remove this record from recent?")}</h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{pendingDelete ? t("The media will disappear from Create and Assets. A compact deleted placeholder will remain in this record.") : t("The Prompt and Result record will leave Create. Successful media remains available in Assets.")}</p>
+            <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => { setPendingDelete(null); setPendingRemove(null); }}>{t("Cancel")}</Button><Button type="button" onClick={pendingDelete ? deleteMedia : removeRun} className="bg-destructive text-white hover:bg-destructive/90">{t("Confirm")}</Button></div>
           </div>
         </Modal>
       )}

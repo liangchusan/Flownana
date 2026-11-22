@@ -1,5 +1,8 @@
 "use client";
 
+import { useTranslation } from "@/components/layout/locale-provider";
+import { translateGenerationMessage } from "@/lib/locale-messages";
+
 import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useDropzone } from "react-dropzone";
 import { GenerationSettings } from "@/components/blocks/generation-settings";
@@ -112,11 +115,18 @@ export function VideoCreationForm({
   onInputCapabilityChange,
   onParametersChange,
 }: VideoCreationFormProps) {
+  const t = useTranslation();
   const { showToast } = useToast();
   const { data: session, status } = useSession();
   const { capture } = useAccountOperation();
   const defaultOption = VIDEO_MODEL_OPTIONS[0];
-  const [settingsNotice, setSettingsNotice] = useState("");
+  const [settingsAdjustment, setSettingsAdjustment] = useState<{ resolution?: string; duration?: number; ratio?: string } | null>(null);
+  const changes = settingsAdjustment ? [
+    settingsAdjustment.resolution && t("resolution to {value}", { value: settingsAdjustment.resolution }),
+    settingsAdjustment.duration && t("duration to {value}", { value: t("{count} seconds", { count: settingsAdjustment.duration }) }),
+    settingsAdjustment.ratio && t("aspect ratio to {value}", { value: t(settingsAdjustment.ratio) }),
+  ].filter(Boolean) : [];
+  const settingsNotice = changes.length ? t("Adjusted {changes} to match this model and its inputs.", { changes: changes.join(", ") }) : "";
   const [prompt, setPrompt] = useState(initialPrompt || "");
   const [uploadedImages, setUploadedImages] = useState<string[]>(
     initialImages || (initialImage ? [initialImage] : [])
@@ -207,17 +217,20 @@ export function VideoCreationForm({
     : isGenerating;
 
   useEffect(() => {
-    const changes: string[] = [];
+    const adjustment: NonNullable<typeof settingsAdjustment> = {};
     if (resolutionOptions.length && !resolutionOptions.includes(resolution)) {
-      setResolution(resolutionOptions[0]); changes.push(`resolution to ${resolutionOptions[0]}`);
+      setResolution(resolutionOptions[0]);
+      adjustment.resolution = resolutionOptions[0];
     }
     if (durationOptions.length && !durationOptions.includes(duration)) {
-      setDuration(durationOptions[0]); changes.push(`duration to ${durationOptions[0]}s`);
+      setDuration(durationOptions[0]);
+      adjustment.duration = durationOptions[0];
     }
     if (aspectRatioOptions.length && !aspectRatioOptions.includes(aspectRatio)) {
-      setAspectRatio(aspectRatioOptions[0]); changes.push(`aspect ratio to ${followsImage ? "follow the input image" : aspectRatioOptions[0]}`);
+      setAspectRatio(aspectRatioOptions[0]);
+      adjustment.ratio = followsImage ? "follow the input image" : aspectRatioOptions[0];
     }
-    if (changes.length) setSettingsNotice(`Adjusted ${changes.join(", ")} to match this model and its inputs.`);
+    if (adjustment.resolution || adjustment.duration || adjustment.ratio) setSettingsAdjustment(adjustment);
   }, [resolutionOptions, resolution, durationOptions, duration, aspectRatioOptions, aspectRatio, followsImage]);
   useEffect(() => {
     if (activeGenerationCount !== undefined) {
@@ -259,7 +272,7 @@ export function VideoCreationForm({
         operation.assertCurrent();
         updateImages(blobs.map((blob) => blob.url));
       } catch (error) {
-        if (!isAccountOperationCancelled(error)) showToast({ title: "Upload failed", message: "Sign in and try uploading again.", variant: "warning" });
+        if (!isAccountOperationCancelled(error)) showToast({ title: t("Upload failed"), message: t("Sign in and try uploading again."), variant: "warning" });
       }
     },
     onDropRejected: (rejections) => {
@@ -273,8 +286,8 @@ export function VideoCreationForm({
         { mediaType: "video" }
       );
       showToast({
-        title: display.title,
-        message: `${display.message} ${display.action}`,
+        title: t(display.title),
+        message: `${t(display.message)} ${t(display.action)}`,
         variant: "warning",
       });
     },
@@ -328,16 +341,16 @@ export function VideoCreationForm({
         { mediaType: "video" }
       );
       showToast({
-        title: display.title,
-        message: `${display.message} ${display.action}`,
+        title: t(display.title),
+        message: `${t(display.message)} ${t(display.action)}`,
         variant: "warning",
       });
       return;
     }
     if (!selectedOption) {
       showToast({
-        title: "Invalid settings",
-        message: "Invalid model settings, please adjust and try again.",
+        title: t("Invalid settings"),
+        message: t("Invalid model settings, please adjust and try again."),
         variant: "warning",
       });
       return;
@@ -348,8 +361,8 @@ export function VideoCreationForm({
         localActiveGenerationCountRef.current >= maxConcurrentGenerations)
     ) {
       showToast({
-        title: "Generation limit reached",
-        message: `You can run up to ${maxConcurrentGenerations} video generations at once.`,
+        title: t("Generation limit reached"),
+        message: t("You can run up to {count} video generations at once.", { count: maxConcurrentGenerations }),
         variant: "warning",
       });
       return;
@@ -358,7 +371,8 @@ export function VideoCreationForm({
       localActiveGenerationCountRef.current += 1;
     }
     const requestPrompt = prompt.trim();
-    const optimisticId = `local-video-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    // Generate an identifier only after the user submits this request.
+    const optimisticId = `local-video-${crypto.randomUUID()}`;
     const generationParameters: GenerationParameters = {
       model: getVideoModelName(selectedOption),
       resolution,
@@ -434,7 +448,7 @@ export function VideoCreationForm({
       if (isAccountOperationCancelled(error)) return;
       if (!isConfirmedGenerationFailure(error, accepted)) {
         onGenerationUncertain?.({ optimisticId });
-        showToast({ title: "Status unavailable", message: GENERATION_STATUS_UNAVAILABLE, variant: "warning" });
+        showToast({ title: t("Status unavailable"), message: t(GENERATION_STATUS_UNAVAILABLE), variant: "warning" });
         return;
       }
       const errorDisplay = getGenerationErrorDisplay(
@@ -453,8 +467,8 @@ export function VideoCreationForm({
         errorCode: errorDisplay.code,
       });
       showToast({
-        title: errorDisplay.title,
-        message: `${message} ${errorDisplay.action}`,
+        title: t(errorDisplay.title),
+        message: `${translateGenerationMessage(t, errorDisplay.message)} ${t(errorDisplay.action)}`,
         variant: errorDisplay.retryable ? "error" : "warning",
       });
     } finally {
@@ -469,7 +483,7 @@ export function VideoCreationForm({
   };
 
   // ── Trigger button shared class ──────────────────────────────────────────
-  const settingsControl = <GenerationSettings placement={menuPlacement} models={modelNameOptions.map(name => ({ id: name, label: name }))} model={selectedModelName} onModel={name => { setSelectedModelName(name); if (name === "Kling 4.0" && name !== selectedModelName) { setResolution("720P"); setDuration(5); setAspectRatio("Auto"); } }} ratios={aspectRatioOptions} ratio={aspectRatio} onRatio={v => setAspectRatio(v as VideoAspectRatio)} resolutions={resolutionOptions} resolution={resolution} onResolution={v => setResolution(v as VideoResolutionOption)} durations={durationOptions} duration={duration} onDuration={setDuration} followsImage={followsImage} notice={[referencePromptIssue, selectedModelName === "Kling 4.0" ? "Use @image_1 and @video_1 to refer to numbered attachments. Source video audio is not retained." : "", unavailableModel ? `${selectedModelName} is no longer available. Choose an available model to recheck settings and price.` : settingsNotice, hasVideoInput && creditsCost == null ? "Check reference video durations to calculate the price." : "", hasVideoInput && selectedModelName === "Wan 3.0 Video" ? "With a reference video, output is limited to 15 seconds." : ""].filter(Boolean).join(" ")} />;
+  const settingsControl = <GenerationSettings placement={menuPlacement} models={modelNameOptions.map(name => ({ id: name, label: name }))} model={selectedModelName} onModel={name => { setSelectedModelName(name); if (name === "Kling 4.0" && name !== selectedModelName) { setResolution("720P"); setDuration(5); setAspectRatio("Auto"); } }} ratios={aspectRatioOptions} ratio={aspectRatio} onRatio={v => setAspectRatio(v as VideoAspectRatio)} resolutions={resolutionOptions} resolution={resolution} onResolution={v => setResolution(v as VideoResolutionOption)} durations={durationOptions} duration={duration} onDuration={setDuration} followsImage={followsImage} notice={[referencePromptIssue && t(referencePromptIssue), selectedModelName === "Kling 4.0" ? t("Use @image_1 and @video_1 to refer to numbered attachments. Source video audio is not retained.") : "", unavailableModel ? t("{model} is no longer available. Choose an available model to recheck settings and price.", { model: selectedModelName }) : settingsNotice, hasVideoInput && creditsCost == null ? t("Check reference video durations to calculate the price.") : "", hasVideoInput && selectedModelName === "Wan 3.0 Video" ? t("With a reference video, output is limited to 15 seconds.") : ""].filter(Boolean).join(" ")} />;
 
   if (variant === "composer") {
     return (
@@ -478,7 +492,7 @@ export function VideoCreationForm({
           <Textarea
             value={prompt}
             onChange={(event) => updatePrompt(event.target.value)}
-            placeholder="Describe the video you want to create..."
+            placeholder={t("Describe the video you want to create...")}
             className="h-20 min-h-20 resize-none border-0 bg-transparent px-1 pb-1 pt-1 shadow-none focus-visible:ring-0"
             maxLength={promptLimits.max}
           />
@@ -487,7 +501,7 @@ export function VideoCreationForm({
           {toolbarLeading}
           {settingsControl}
           <Button type="button" onClick={handleGenerate} disabled={status === "loading" || (!!session && (generationLimitReached || promptInvalid || creditsCost == null || unavailableModel || !selectedOption || submissionBlocked || imagesOverLimit))} className="ml-auto h-10 gap-2 px-4">
-            <span>{creditsCost ?? "—"} credits</span><Send className="h-4 w-4" />
+            <span>{t("{count} credits", { count: creditsCost ?? "—" })}</span><Send className="h-4 w-4" />
           </Button>
         </div>
       </div>
@@ -498,10 +512,10 @@ export function VideoCreationForm({
     <div className="space-y-6">
       {/* Image Upload */}
       <div className="space-y-2">
-        <label className="block text-sm font-medium text-foreground">Image</label>
+        <label className="block text-sm font-medium text-foreground">{t("Image")}</label>
         {uploadedImages.length > 0 ? (
           <div className="relative w-full aspect-video overflow-hidden rounded-2xl border border-border/50 bg-surface-soft shadow-sm">
-            <img src={uploadedImages[0]} alt="Uploaded" className="w-full h-full object-contain" />
+            <img src={uploadedImages[0]} alt={t("Uploaded")} className="w-full h-full object-contain" />
             <button
               onClick={() => updateImages([])}
               className="absolute right-2 top-2 rounded-full border border-border/50 bg-background p-1.5 text-muted-foreground shadow-sm transition-all duration-300 hover:text-foreground hover:shadow-md active:scale-[0.98]"
@@ -519,7 +533,7 @@ export function VideoCreationForm({
             <input {...getInputProps()} />
             <Upload className="mb-3 h-9 w-9 text-muted-foreground" />
             <p className="text-sm text-muted-foreground">
-              {isDragActive ? "Drop image file" : "Click or drop an image to upload"}
+              {isDragActive ? t("Drop image file") : t("Click or drop an image to upload")}
             </p>
           </div>
         )}
@@ -527,11 +541,11 @@ export function VideoCreationForm({
 
       {/* Prompt */}
       <div className="space-y-2">
-        <label className="block text-sm font-medium text-foreground">Prompt</label>
+        <label className="block text-sm font-medium text-foreground">{t("Prompt")}</label>
         <textarea
           value={prompt}
           onChange={(e) => updatePrompt(e.target.value)}
-          placeholder="Describe the video you want to create..."
+          placeholder={t("Describe the video you want to create...")}
           className="h-36 w-full resize-none rounded-2xl border border-border/50 bg-background px-4 py-3 text-sm text-foreground shadow-sm transition-all duration-300 placeholder:text-muted-foreground focus:border-input focus:outline-none focus:ring-2 focus:ring-input"
           maxLength={promptLimits.max}
         />
@@ -550,18 +564,18 @@ export function VideoCreationForm({
           size="lg"
         >
           {status === "loading" ? (
-            <><Loader2 className="mr-2 h-5 w-5 animate-spin" />Checking session...</>
+            <><Loader2 className="mr-2 h-5 w-5 animate-spin" />{t("Checking session...")}</>
           ) : !session ? (
-            getSignInLabel()
+            t(getSignInLabel())
           ) : usesConcurrentGenerationLimit && generationLimitReached ? (
-            `Generating ${maxConcurrentGenerations}/${maxConcurrentGenerations}`
+            t("Generating {current}/{total}", { current: maxConcurrentGenerations, total: maxConcurrentGenerations })
           ) : isGenerating ? (
-            <><Loader2 className="mr-2 h-5 w-5 animate-spin" />Generating...</>
-          ) : "Generate"}
+            <><Loader2 className="mr-2 h-5 w-5 animate-spin" />{t("Generating...")}</>
+          ) : t("Generate")}
         </Button>
 
         <p className="text-xs text-muted-foreground">
-          This generation will cost {creditsCost ?? "—"} credits.
+          {t("This generation will cost {count} credits.", { count: creditsCost ?? "—" })}
         </p>
       </div>
     </div>

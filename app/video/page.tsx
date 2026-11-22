@@ -1,4 +1,7 @@
 import { MediaWorkspacePage } from "@/app/_components/media-workspace-page";
+import { workspaceMetadata } from "@/lib/localized-metadata";
+
+export const generateMetadata = () => workspaceMetadata("/video");
 
 export default function VideoPage({
   searchParams,

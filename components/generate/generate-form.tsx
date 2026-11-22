@@ -1,5 +1,8 @@
 "use client";
 
+import { useTranslation } from "@/components/layout/locale-provider";
+import { translateGenerationMessage } from "@/lib/locale-messages";
+
 import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useDropzone } from "react-dropzone";
 import { GenerationSettings } from "@/components/blocks/generation-settings";
@@ -106,10 +109,14 @@ export function GenerateForm({
   onInputCapabilityChange,
   onParametersChange,
 }: GenerateFormProps) {
+  const t = useTranslation();
   const { status } = useSession();
   const { accountScope, capture } = useAccountOperation();
   const { showToast } = useToast();
-  const [settingsNotice, setSettingsNotice] = useState("");
+  const [settingsAdjustment, setSettingsAdjustment] = useState<{ setting: "ratio" | "resolution"; value: string } | null>(null);
+  const settingsNotice = settingsAdjustment ? t(settingsAdjustment.setting === "ratio"
+    ? "Aspect ratio changed to {value} to match this model."
+    : "Resolution changed to {value} to match this model.", { value: t(settingsAdjustment.value) }) : "";
   const [prompt, setPrompt] = useState(initialPrompt || "");
   const [uploadedImages, setUploadedImages] = useState<string[]>(
     initialImages || (initialImage ? [initialImage] : [])
@@ -176,14 +183,15 @@ export function GenerateForm({
   useEffect(() => {
     if (!unavailableModel && !ratioOptions.includes(aspectRatio)) {
       const next = ratioOptions[0] || "1:1";
-      setSettingsNotice(`Aspect ratio changed to ${next} to match this model.`);
+      setSettingsAdjustment({ setting: "ratio", value: next });
       setAspectRatio(next);
     }
   }, [aspectRatio, ratioOptions, unavailableModel]);
   useEffect(() => {
     if (!unavailableModel && hasResolution && !resolutionOptions.includes(resolution)) {
-      setSettingsNotice(`Resolution changed to ${resolutionOptions[0]} to match this model.`);
-      setResolution(resolutionOptions[0] || "1K");
+      const next = resolutionOptions[0] || "1K";
+      setSettingsAdjustment({ setting: "resolution", value: next });
+      setResolution(next);
     }
   }, [resolution, resolutionOptions, hasResolution, unavailableModel]);
   useEffect(() => {
@@ -211,7 +219,7 @@ export function GenerateForm({
         operation.assertCurrent();
         updateImages(blobs.map((blob) => blob.url));
       } catch (error) {
-        if (!isAccountOperationCancelled(error)) showToast({ title: "Upload failed", message: "Sign in and try uploading again.", variant: "warning" });
+        if (!isAccountOperationCancelled(error)) showToast({ title: t("Upload failed"), message: t("Sign in and try uploading again."), variant: "warning" });
       }
     },
     onDropRejected: (rejections) => {
@@ -225,8 +233,8 @@ export function GenerateForm({
         { mediaType: "image" }
       );
       showToast({
-        title: display.title,
-        message: `${display.message} ${display.action}`,
+        title: t(display.title),
+        message: `${t(display.message)} ${t(display.action)}`,
         variant: "warning",
       });
     },
@@ -246,16 +254,16 @@ export function GenerateForm({
         { mediaType: "image" }
       );
       showToast({
-        title: display.title,
-        message: `${display.message} ${display.action}`,
+        title: t(display.title),
+        message: `${t(display.message)} ${t(display.action)}`,
         variant: "warning",
       });
       return;
     }
     if (generationLimitReached) {
       showToast({
-        title: "Generation limit reached",
-        message: `You can run up to ${maxConcurrentGenerations} image generations at once.`,
+        title: t("Generation limit reached"),
+        message: t("You can run up to {count} image generations at once.", { count: maxConcurrentGenerations }),
         variant: "warning",
       });
       return;
@@ -343,7 +351,7 @@ export function GenerateForm({
         if (isAccountOperationCancelled(error)) return;
         if (!isConfirmedGenerationFailure(error)) {
           onGenerationUncertain?.({ optimisticId, outputIndex });
-          showToast({ title: "Status unavailable", message: GENERATION_STATUS_UNAVAILABLE, variant: "warning" });
+          showToast({ title: t("Status unavailable"), message: t(GENERATION_STATUS_UNAVAILABLE), variant: "warning" });
           return;
         }
         const errorDisplay = getGenerationErrorDisplay(
@@ -363,8 +371,8 @@ export function GenerateForm({
           outputIndex,
         });
         showToast({
-          title: errorDisplay.title,
-          message: `${errorDisplay.message} ${errorDisplay.action}`,
+          title: t(errorDisplay.title),
+          message: `${translateGenerationMessage(t, errorDisplay.message)} ${t(errorDisplay.action)}`,
           variant: errorDisplay.retryable ? "error" : "warning",
         });
       }
@@ -379,7 +387,7 @@ export function GenerateForm({
     }
   };
 
-  const settingsControl = <GenerationSettings placement={menuPlacement} models={imageModels} model={unavailableModel || model} onModel={v => { setUnavailableModel(""); setModel(v as ImageModelOptionId); }} ratios={ratioOptions} ratio={aspectRatio} onRatio={setAspectRatio} resolutions={resolutionOptions} resolution={resolution} onResolution={v => setResolution(v as ImageResolutionKey)} count={outputCount} onCount={setOutputCount} notice={unavailableModel ? `${unavailableModel} is no longer available. Choose an available model to recheck settings and price.` : settingsNotice} />;
+  const settingsControl = <GenerationSettings placement={menuPlacement} models={imageModels} model={unavailableModel || model} onModel={v => { setUnavailableModel(""); setModel(v as ImageModelOptionId); }} ratios={ratioOptions} ratio={aspectRatio} onRatio={setAspectRatio} resolutions={resolutionOptions} resolution={resolution} onResolution={v => setResolution(v as ImageResolutionKey)} count={outputCount} onCount={setOutputCount} notice={unavailableModel ? t("{model} is no longer available. Choose an available model to recheck settings and price.", { model: unavailableModel }) : settingsNotice} />;
 
   if (variant === "composer") {
     return (
@@ -388,7 +396,7 @@ export function GenerateForm({
           <Textarea
             value={prompt}
             onChange={(event) => updatePrompt(event.target.value)}
-            placeholder="Describe the image you want to create..."
+            placeholder={t("Describe the image you want to create...")}
             className="h-20 min-h-20 resize-none border-0 bg-transparent px-1 pb-1 pt-1 shadow-none focus-visible:ring-0"
             minLength={getImagePromptMinLength(model)}
             maxLength={IMAGE_PROMPT_MAX_LENGTH}
@@ -398,7 +406,7 @@ export function GenerateForm({
           {toolbarLeading}
           {settingsControl}
           <Button type="button" onClick={handleGenerate} disabled={!!unavailableModel || !creditsCost || (prompt.trim().length > IMAGE_PROMPT_MAX_LENGTH || prompt.trim().length < getImagePromptMinLength(model)) || generationLimitReached || !prompt.trim() || submissionBlocked || imagesOverLimit} className="ml-auto h-10 gap-2 px-4">
-            <span>{unavailableModel ? "Choose a model" : creditsCost ? `${creditsCost * outputCount} credits` : needsReferenceForPricing ? "Add a reference image" : "Temporarily unavailable"}</span><Send className="h-4 w-4" />
+            <span>{unavailableModel ? t("Choose a model") : creditsCost ? t("{count} credits", { count: creditsCost * outputCount }) : needsReferenceForPricing ? t("Add a reference image") : t("Temporarily unavailable")}</span><Send className="h-4 w-4" />
           </Button>
         </div>
       </div>
@@ -409,10 +417,10 @@ export function GenerateForm({
     <div className="space-y-6">
       {/* Image Upload */}
       <div className="space-y-2">
-        <label className="block text-sm font-medium text-foreground">Image</label>
+        <label className="block text-sm font-medium text-foreground">{t("Image")}</label>
         {uploadedImages.length > 0 ? (
           <div className="relative w-full aspect-video overflow-hidden rounded-2xl border border-border/50 bg-surface-soft shadow-sm">
-            <img src={uploadedImages[0]} alt="Uploaded" className="w-full h-full object-contain" />
+            <img src={uploadedImages[0]} alt={t("Uploaded")} className="w-full h-full object-contain" />
             <button
               onClick={() => updateImages([])}
               className="absolute right-2 top-2 rounded-full border border-border/50 bg-background p-1.5 text-muted-foreground shadow-sm transition-all duration-300 hover:text-foreground hover:shadow-md active:scale-[0.98]"
@@ -430,7 +438,7 @@ export function GenerateForm({
             <input {...getInputProps()} />
             <Upload className="mb-3 h-9 w-9 text-muted-foreground" />
             <p className="text-sm text-muted-foreground">
-              {isDragActive ? "Drop image file" : "Click or drop an image to upload"}
+              {isDragActive ? t("Drop image file") : t("Click or drop an image to upload")}
             </p>
           </div>
         )}
@@ -438,11 +446,11 @@ export function GenerateForm({
 
       {/* Prompt */}
       <div className="space-y-2">
-        <label className="block text-sm font-medium text-foreground">Prompt</label>
+        <label className="block text-sm font-medium text-foreground">{t("Prompt")}</label>
         <Textarea
           value={prompt}
           onChange={(e) => updatePrompt(e.target.value)}
-          placeholder="Describe the image you want to generate or edit..."
+          placeholder={t("Describe the image you want to generate or edit...")}
           className="h-36 resize-none rounded-ui-xl px-4 py-3"
           minLength={getImagePromptMinLength(model)}
           maxLength={IMAGE_PROMPT_MAX_LENGTH}
@@ -458,11 +466,11 @@ export function GenerateForm({
           className="w-full"
           size="lg"
         >
-          {generationLimitReached ? `Generating ${maxConcurrentGenerations}/${maxConcurrentGenerations}` : "Generate"}
+          {generationLimitReached ? t("Generating {current}/{total}", { current: maxConcurrentGenerations, total: maxConcurrentGenerations }) : t("Generate")}
         </Button>
 
         <p className="text-xs text-muted-foreground">
-          {creditsCost ? `This generation will cost ${creditsCost * outputCount} credits.` : needsReferenceForPricing ? "Add a reference image to use this model." : "This model is temporarily unavailable."}
+          {creditsCost ? t("This generation will cost {count} credits.", { count: creditsCost * outputCount }) : needsReferenceForPricing ? t("Add a reference image to use this model.") : t("This model is temporarily unavailable.")}
         </p>
       </div>
     </div>

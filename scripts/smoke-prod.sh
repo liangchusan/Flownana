@@ -20,6 +20,7 @@ expect_status() {
   local path="$2"
   local expected="$3"
   local body="${4:-}"
+  local language_cookie="${5:-}"
   local status
 
   if [[ "$method" == "POST" ]]; then
@@ -29,6 +30,7 @@ expect_status() {
       --data "$body")"
   else
     status="$(curl -s -o "$SMOKE_RESPONSE" -w '%{http_code}' \
+      --cookie "$language_cookie" \
       "${BASE_URL}${path}")"
   fi
 
@@ -59,10 +61,13 @@ expect_body_contains() {
   pass "$method $path body contains $expected"
 }
 
-expect_status GET / 200
+expect_status GET / 200 '' 'flownana_locale=en'
 expect_status GET /home 404
 expect_status GET /image 200
-expect_status GET /video 200
+expect_body_contains GET /video '<html lang="en"'
+expect_body_contains GET /ja/video '<html lang="ja"'
+expect_body_contains GET /ko/video '<html lang="ko"'
+expect_body_contains GET /zh-TW/video '<html lang="zh-TW"'
 expect_status GET /assets 200
 expect_status GET /ai-image 404
 expect_status GET /ai-video 404

@@ -1,3 +1,5 @@
+const localizedRoutes = require("./lib/localization-routes.json");
+
 // 在 Next.js 配置加载之前初始化全局代理
 if (process.env.HTTP_PROXY || process.env.HTTPS_PROXY) {
   process.env.GLOBAL_AGENT_HTTP_PROXY = process.env.HTTP_PROXY || process.env.HTTPS_PROXY;
@@ -7,6 +9,16 @@ if (process.env.HTTP_PROXY || process.env.HTTPS_PROXY) {
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  async rewrites() {
+    return {
+      beforeFiles: Object.values(localizedRoutes.prefixes).filter(Boolean).flatMap(prefix =>
+        localizedRoutes.pages.map(path => ({
+          source: `${prefix}${path === "/" ? "" : path}`,
+          destination: path,
+        }))
+      ),
+    };
+  },
   images: {
     remotePatterns: [
       {

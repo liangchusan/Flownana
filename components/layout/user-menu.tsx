@@ -1,9 +1,12 @@
 "use client";
 
+import { useLocale, useTranslation } from "@/components/layout/locale-provider";
+
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
+import { localizePath } from "@/lib/locales";
 import { signOut, useSession } from "next-auth/react";
 import { usePricingModal } from "@/components/pricing/pricing-modal-provider";
 import { getAccountScope } from "@/lib/account-scope";
@@ -82,6 +85,8 @@ export function UserMenu({
 }
 
 function ScopedUserMenu({ user, align, compact, variant, accountScope }: UserMenuProps & { accountScope: string | null }) {
+  const locale = useLocale();
+  const t = useTranslation();
   const { openPricing } = usePricingModal();
   const [isOpen, setIsOpen] = useState(false);
   const [summary, setSummary] = useState<ClientBillingSummary | null>(() =>
@@ -136,13 +141,13 @@ function ScopedUserMenu({ user, align, compact, variant, accountScope }: UserMen
     };
   }, [isOpen]);
 
-  const displayName = user.name?.trim() || "Account";
+  const displayName = user.name?.trim() || t("Account");
   const planLabel = summary?.subscription?.planType
-    ? PLAN_LABELS[summary.subscription.planType] || "Member"
-    : summary ? "Free" : "Plan unavailable";
+    ? PLAN_LABELS[summary.subscription.planType] || t("Member")
+    : summary ? t("Free") : t("Plan unavailable");
   const creditsLabel = summaryLoading
-    ? "Loading credits"
-    : summary ? `${summary.credits.current.toLocaleString()} credits` : "Credits unavailable";
+    ? t("Loading credits")
+    : summary ? t("{count} credits", { count: summary.credits.current.toLocaleString(locale) }) : t("Credits unavailable");
 
   const menuContents = (
     <>
@@ -166,36 +171,36 @@ function ScopedUserMenu({ user, align, compact, variant, accountScope }: UserMen
           onClick={() => setIsOpen(false)}
         >
           <UserRound className="mr-3 h-4 w-4 text-muted-foreground" />
-          Account Profile
+          {locale === "en" ? t("Account Profile") : t("{label} (English)", { label: t("Account Profile") })}
         </Link>
         <button type="button" role="menuitem" className="flex min-h-11 w-full items-center rounded-ui px-3 text-sm text-foreground transition-all duration-300 hover:bg-surface-soft active:bg-surface-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40" onClick={() => { setIsOpen(false); openPricing(); }}>
           <Tags className="mr-3 h-4 w-4 text-muted-foreground" />
-          Pricing
+          {t("Pricing")}
         </button>
         <Link
-          href="/account/billing"
+          href={localizePath("/account/billing", locale)}
           role="menuitem"
           className="flex min-h-11 items-center rounded-ui px-3 text-sm text-foreground transition-all duration-300 hover:bg-surface-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
           onClick={() => setIsOpen(false)}
         >
           <CreditCard className="mr-3 h-4 w-4 text-muted-foreground" />
-          Plans and Billing
+          {t("Plans and Billing")}
         </Link>
         <a href="mailto:support@flownana.com" role="menuitem" className="flex min-h-11 w-full items-center rounded-ui px-3 text-sm text-foreground transition-all duration-300 hover:bg-surface-soft active:bg-surface-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40" onClick={() => setIsOpen(false)}>
           <Mail className="mr-3 h-4 w-4 text-muted-foreground" />
-          Contact Us
+          {t("Contact Us")}
         </a>
         <PrivacySettingsTrigger role="menuitem" className="flex min-h-11 w-full items-center rounded-ui px-3 text-sm text-foreground transition-all duration-300 hover:bg-surface-soft active:bg-surface-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40" onClick={() => setIsOpen(false)}>
           <ShieldCheck className="mr-3 h-4 w-4 text-muted-foreground" />
-          Privacy settings
+          {t("Privacy settings")}
         </PrivacySettingsTrigger>
         <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" role="menuitem" className="flex min-h-11 w-full items-center rounded-ui px-3 text-sm text-foreground transition-all duration-300 hover:bg-surface-soft active:bg-surface-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40" onClick={() => setIsOpen(false)}>
           <ShieldCheck className="mr-3 h-4 w-4 text-muted-foreground" />
-          Privacy Policy
+          {locale === "en" ? t("Privacy Policy") : t("{label} (English)", { label: t("Privacy Policy") })}
         </a>
         <a href="/terms-of-service" target="_blank" rel="noopener noreferrer" role="menuitem" className="flex min-h-11 w-full items-center rounded-ui px-3 text-sm text-foreground transition-all duration-300 hover:bg-surface-soft active:bg-surface-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40" onClick={() => setIsOpen(false)}>
           <FileText className="mr-3 h-4 w-4 text-muted-foreground" />
-          Terms of Service
+          {locale === "en" ? t("Terms of Service") : t("{label} (English)", { label: t("Terms of Service") })}
         </a>
         <button
           type="button"
@@ -204,11 +209,11 @@ function ScopedUserMenu({ user, align, compact, variant, accountScope }: UserMen
           onClick={async () => {
             setIsOpen(false);
             clearCachedBillingSummary();
-            await signOut({ callbackUrl: "/" });
+            await signOut({ callbackUrl: localizePath("/", locale) });
           }}
         >
           <LogOut className="mr-3 h-4 w-4" />
-          Sign Out
+          {t("Sign Out")}
         </button>
       </div>
     </>
@@ -229,7 +234,7 @@ function ScopedUserMenu({ user, align, compact, variant, accountScope }: UserMen
             ? `min-h-12 w-full rounded-ui ${compact ? "px-0" : "px-2 py-1.5"}`
             : "rounded-ui px-2 py-1.5"
         }`}
-        aria-label="Open account menu"
+        aria-label={t("Open account menu")}
         aria-haspopup="menu"
         aria-expanded={isOpen}
       >
@@ -255,7 +260,7 @@ function ScopedUserMenu({ user, align, compact, variant, accountScope }: UserMen
         <div
           ref={desktopMenuRef}
           role="menu"
-          aria-label="Account menu"
+          aria-label={t("Account menu")}
           className={`absolute z-[60] hidden max-h-[calc(100dvh-2rem)] w-72 overflow-y-auto rounded-ui-lg border border-border bg-popover shadow-float lg:block ${
             align === "left"
               ? "bottom-0 left-[calc(100%+0.75rem)]"
@@ -271,7 +276,7 @@ function ScopedUserMenu({ user, align, compact, variant, accountScope }: UserMen
           <div
             ref={mobileMenuRef}
             role="menu"
-            aria-label="Account menu"
+            aria-label={t("Account menu")}
             className="fixed inset-x-3 bottom-3 z-[80] max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-ui-lg border border-border bg-popover shadow-float lg:hidden"
           >
             {menuContents}

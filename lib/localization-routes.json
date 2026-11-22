@@ -1,0 +1,4 @@
+{
+  "prefixes": { "en": "", "ja": "/ja", "ko": "/ko", "zh-TW": "/zh-TW" },
+  "pages": ["/", "/image", "/video", "/account/billing"]
+}

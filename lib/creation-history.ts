@@ -126,21 +126,25 @@ export function shouldShowConversationTimestamp(
 
 export function formatConversationTimestamp(
   createdAt: string,
-  now = new Date()
+  now = new Date(),
+  locale = "en-US",
 ) {
   const date = new Date(createdAt);
   if (!Number.isFinite(date.getTime())) return "";
-  const time = new Intl.DateTimeFormat("en-US", {
+  const time = new Intl.DateTimeFormat(locale, {
     hour: "numeric",
     minute: "2-digit",
   }).format(date);
-  if (isSameLocalDay(date, now)) return `Today ${time}`;
+  const dayLabel = (offset: number) => locale === "en" || locale === "en-US"
+    ? offset === 0 ? "Today" : "Yesterday"
+    : new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(offset, "day");
+  if (isSameLocalDay(date, now)) return `${dayLabel(0)} ${time}`;
 
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (isSameLocalDay(date, yesterday)) return `Yesterday ${time}`;
+  if (isSameLocalDay(date, yesterday)) return `${dayLabel(-1)} ${time}`;
 
-  const dateLabel = new Intl.DateTimeFormat("en-US", {
+  const dateLabel = new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "numeric",
     ...(date.getFullYear() !== now.getFullYear()

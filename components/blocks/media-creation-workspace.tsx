@@ -1,7 +1,10 @@
 "use client";
 
+import { useLocale, useTranslation } from "@/components/layout/locale-provider";
+
 import { referenceBatchIssue } from "@/lib/reference-validation";
 import { publicCampaignHref } from "@/lib/analytics-policy";
+import { DEFAULT_LOCALE, localizedRoute, localizePath } from "@/lib/locales";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -62,7 +65,8 @@ function updateWorkspaceUrl(
   destination: WorkspaceCreationDestination | "assets",
   method: "pushState" | "replaceState"
 ) {
-  const nextUrl = new URL(publicCampaignHref(WORKSPACE_PATHS[destination], window.location.href), window.location.origin);
+  const locale = localizedRoute(window.location.pathname)?.locale ?? DEFAULT_LOCALE;
+  const nextUrl = new URL(publicCampaignHref(localizePath(WORKSPACE_PATHS[destination], locale), window.location.href), window.location.origin);
   if (`${window.location.pathname}${window.location.search}${window.location.hash}` === `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`) return;
   window.history[method](null, "", nextUrl);
 }
@@ -92,9 +96,11 @@ function ScopedMediaCreationWorkspace({
   initialHistoryLoadedAt,
   accountScope,
 }: WorkspaceProps & { accountScope: string | null }) {
+  const t = useTranslation();
   const { capture: captureGeneration } = useAccountOperation();
   const { showToast } = useToast();
-  const pathname = usePathname();
+  const displayedPath = usePathname();
+  const pathname = localizedRoute(displayedPath)?.path ?? displayedPath;
   const router = useRouter();
   const [agentMode, setAgentMode] = useState(initialAgentMode);
   const isHome = pathname === "/";
@@ -221,7 +227,7 @@ function ScopedMediaCreationWorkspace({
         : getVideoInputCapabilities("MiniMax H3 (Hailuo-03)")
     );
     if (warnAboutAttachments && draft.attachments.some((attachment) => attachment.kind !== "image")) {
-      showToast({ title: "Some inputs need attention", message: "Remove inputs marked as unsupported or switch to a compatible model before creating.", variant: "warning" });
+      showToast({ title: t("Some inputs need attention"), message: t("Remove inputs marked as unsupported or switch to a compatible model before creating."), variant: "warning" });
     }
   };
 
@@ -254,7 +260,7 @@ function ScopedMediaCreationWorkspace({
       return;
     }
     if (creation.type === "music") {
-      showToast({ title: "Audio generation is unavailable", message: "Suno has been retired. Existing audio remains available in Create and Assets.", variant: "warning" });
+      showToast({ title: t("Audio generation is unavailable"), message: t("Suno has been retired. Existing audio remains available in Create and Assets."), variant: "warning" });
       return;
     }
     setView("create");
@@ -284,11 +290,11 @@ function ScopedMediaCreationWorkspace({
       id: `reference-${creationIdentity(creation)}-${draft.attachments.length}`,
       url,
       kind,
-      name: `${kind === "audio" ? "Audio" : kind[0].toUpperCase() + kind.slice(1)} result`,
+      name: `${kind === "audio" ? t("Audio") : kind[0].toUpperCase() + kind.slice(1)} result`,
       source: "reference",
       ...(kind === "video" && creation.parameters?.duration ? { durationSeconds: creation.parameters.duration } : {}),
     };
-    const issue = referenceBatchIssue(inputCapabilities, [...draft.attachments, reference]);
+    const issue = referenceBatchIssue(inputCapabilities, [...draft.attachments, reference], false, t);
     if (issue) {
       showToast({ message: issue, variant: "warning" });
       return;
@@ -333,7 +339,8 @@ function ScopedMediaCreationWorkspace({
   };
 
   const navigateAfterGenerationAccepted = (type: WorkspaceCreationDestination) => {
-    if (window.location.pathname !== WORKSPACE_PATHS.home) return;
+    const path = window.location.pathname;
+    if ((localizedRoute(path)?.path ?? path) !== WORKSPACE_PATHS.home) return;
     setView("create");
     applyComposerType(type, false);
     updateWorkspaceUrl(type, "pushState");
@@ -361,11 +368,11 @@ function ScopedMediaCreationWorkspace({
           id: `${creationIdentity(creation)}-${index}`,
           url,
           kind,
-          name: `${kind === "audio" ? "Audio" : kind[0].toUpperCase() + kind.slice(1)} result`,
+          name: `${kind === "audio" ? t("Audio") : kind[0].toUpperCase() + kind.slice(1)} result`,
         }];
       });
     });
-  }, [creations]);
+  }, [creations, t]);
   const toolbarLeading = (
     <ComposerToolbarLeading
       menuPlacement={isHome ? "below" : "above"}
@@ -376,7 +383,7 @@ function ScopedMediaCreationWorkspace({
       onTypeChange={setType}
       onBusyChange={setUploadsPending}
       onPendingChange={setPendingAttachments}
-      onAgent={() => { if (isHome) setAgentMode(true); else router.push(publicCampaignHref("/?mode=agent", window.location.href)); }}
+      onAgent={() => { if (isHome && pathname === displayedPath) setAgentMode(true); else router.push(publicCampaignHref("/?mode=agent", window.location.href)); }}
       onAdd={(attachments) => setDraft((current) => ({
         ...current,
         attachments: [...current.attachments, ...attachments],
@@ -403,15 +410,15 @@ function ScopedMediaCreationWorkspace({
         {view === "assets" ? <div className="min-h-0 flex-1 overflow-y-auto"><AssetsLibrary creations={creations} onReference={referenceAsset} onChange={updateCreation} /></div> : (
           <div className="flex min-h-0 flex-1">
             <main className={`relative flex min-w-0 flex-1 flex-col ${isHome ? "overflow-y-auto" : ""}`}>
-              {isHome && <h1 className="mx-auto w-full max-w-4xl px-4 pb-8 pt-12 text-center font-display text-3xl font-medium leading-tight tracking-[-0.03em] text-foreground md:pt-20 md:text-[2.5rem] md:leading-[1.08]">What will you create today?</h1>}
+              {isHome && <h1 className="mx-auto w-full max-w-4xl px-4 pb-8 pt-12 text-center font-display text-3xl font-medium leading-tight tracking-[-0.03em] text-foreground md:pt-20 md:text-[2.5rem] md:leading-[1.08]">{t("What will you create today?")}</h1>}
               {!isHome && !detailsOpen && (
                   <button
                     type="button"
                     onClick={() => detailsRun && setDetailsOpen(true)}
                     aria-disabled={!detailsRun}
                     className={`absolute right-3 top-3 z-20 hidden h-8 w-8 items-center justify-center rounded-md bg-transparent text-stone-500 transition-all duration-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-stone-400/50 lg:flex ${detailsRun ? "hover:bg-stone-100/80 hover:text-stone-700" : "cursor-default"}`}
-                    aria-label="Open details sidebar"
-                    title={detailsRun ? "Open details sidebar" : "Select Details on a result first"}
+                    aria-label={t("Open details sidebar")}
+                    title={detailsRun ? t("Open details sidebar") : t("Select Details on a result first")}
                   >
                     <PanelRight className="h-4 w-4" strokeWidth={1.5} />
                   </button>
@@ -459,21 +466,23 @@ function subscribeToDetailsLayout(notify: () => void) {
 }
 
 function DetailsPanel({ run, onClose }: { run: WorkspaceRun; onClose: () => void }) {
+  const locale = useLocale();
+  const t = useTranslation();
   const mobile = useSyncExternalStore(subscribeToDetailsLayout,
     () => window.matchMedia(MOBILE_DETAILS_QUERY).matches, () => false);
   const first = run.creations[0];
   const details: Array<[string, string | number | undefined]> = [
-    ["Type", run.type === "music" ? "Audio" : run.type],
-    ["Status", run.creations.some((item) => item.status === "failed") ? "Partial / failed" : run.creations.every((item) => item.status === "success") ? "Complete" : "In progress"],
-    ["Model", first.parameters?.model], ["Mode", first.parameters?.mode], ["Aspect ratio", first.parameters?.aspectRatio], ["Resolution", first.parameters?.resolution], ["Duration", first.parameters?.duration ? `${first.parameters.duration}s` : undefined], ["Audio", first.parameters?.audio], ["Credits", run.creations.reduce((sum, item) => sum + (item.creditsCost || 0), 0) || undefined],
+    [t("Type"), run.type === "music" ? t("Audio") : t(run.type === "image" ? "Image" : "Video")],
+    [t("Status"), run.creations.some((item) => item.status === "failed") ? t("Partial / failed") : run.creations.every((item) => item.status === "success") ? t("Complete") : t("In progress")],
+    [t("Model"), first.parameters?.model], [t("Mode"), first.parameters?.mode && t(first.parameters.mode)], [t("Aspect ratio"), first.parameters?.aspectRatio && t(first.parameters.aspectRatio)], [t("Resolution"), first.parameters?.resolution], [t("Duration"), first.parameters?.duration ? `${first.parameters.duration}s` : undefined], [t("Audio"), first.parameters?.audio && t(first.parameters.audio)], [t("Credits"), run.creations.reduce((sum, item) => sum + (item.creditsCost || 0), 0) || undefined],
   ];
   const contents = (
     <>
-      <div className="relative flex h-16 items-center border-b border-border px-5 pr-14"><div><h2 className="text-sm font-medium text-foreground">Generation details</h2><p className="text-xs text-muted-foreground">{new Date(run.createdAt).toLocaleString()}</p></div><button type="button" onClick={onClose} className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-md bg-transparent text-stone-500 transition-all duration-300 hover:bg-stone-100/80 hover:text-stone-700 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-stone-400/50" aria-label="Close details sidebar" title="Close details sidebar"><X className="h-4 w-4 lg:hidden" /><PanelRight className="hidden h-4 w-4 lg:block" strokeWidth={1.5} /></button></div>
-      <div className="flex-1 space-y-6 overflow-y-auto p-5"><section><p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">Prompt</p><p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-foreground">{run.prompt}</p></section>{first.inputUrls.length > 0 && <section className="border-t border-border pt-5"><p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">Inputs</p><div className="mt-3 flex flex-wrap gap-2">{first.inputUrls.map((url, index) => <InputMedia key={`${url}-${index}`} creationId={first.taskId || first.id} url={url} index={index} kind={first.parameters?.inputKinds?.[index]} />)}</div></section>}<section className="border-t border-border pt-5"><p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">Parameters</p><dl className="mt-3 space-y-1">{details.filter((item): item is [string, string | number] => item[1] !== undefined).map(([label, value]) => <div key={label} className="flex items-start justify-between gap-4 rounded-ui px-2 py-2 text-xs odd:bg-surface-soft"><dt className="text-muted-foreground">{label}</dt><dd className="text-right font-medium capitalize text-foreground">{value}</dd></div>)}</dl></section></div>
+      <div className="relative flex h-16 items-center border-b border-border px-5 pr-14"><div><h2 className="text-sm font-medium text-foreground">{t("Generation details")}</h2><p className="text-xs text-muted-foreground">{new Date(run.createdAt).toLocaleString(locale)}</p></div><button type="button" onClick={onClose} className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-md bg-transparent text-stone-500 transition-all duration-300 hover:bg-stone-100/80 hover:text-stone-700 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-stone-400/50" aria-label={t("Close details sidebar")} title={t("Close details sidebar")}><X className="h-4 w-4 lg:hidden" /><PanelRight className="hidden h-4 w-4 lg:block" strokeWidth={1.5} /></button></div>
+      <div className="flex-1 space-y-6 overflow-y-auto p-5"><section><p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">{t("Prompt")}</p><p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-foreground">{run.prompt}</p></section>{first.inputUrls.length > 0 && <section className="border-t border-border pt-5"><p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">{t("Inputs")}</p><div className="mt-3 flex flex-wrap gap-2">{first.inputUrls.map((url, index) => <InputMedia key={`${url}-${index}`} creationId={first.taskId || first.id} url={url} index={index} kind={first.parameters?.inputKinds?.[index]} />)}</div></section>}<section className="border-t border-border pt-5"><p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">{t("Parameters")}</p><dl className="mt-3 space-y-1">{details.filter((item): item is [string, string | number] => item[1] !== undefined).map(([label, value]) => <div key={label} className="flex items-start justify-between gap-4 rounded-ui px-2 py-2 text-xs odd:bg-surface-soft"><dt className="text-muted-foreground">{label}</dt><dd className="text-right font-medium capitalize text-foreground">{value}</dd></div>)}</dl></section></div>
     </>
   );
-  return mobile ? <Modal onClose={onClose} aria-label="Generation details" className="flex flex-col bg-background">{contents}</Modal>
-    : <aside aria-label="Generation details" className="flex w-80 flex-col border-l border-border bg-background xl:w-96"
+  return mobile ? <Modal onClose={onClose} aria-label={t("Generation details")} className="flex flex-col bg-background">{contents}</Modal>
+    : <aside aria-label={t("Generation details")} className="flex w-80 flex-col border-l border-border bg-background xl:w-96"
       onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>{contents}</aside>;
 }

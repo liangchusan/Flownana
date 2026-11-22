@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/components/layout/locale-provider";
+
 import {
   createContext,
   useCallback,
@@ -24,6 +26,7 @@ type PricingModalContextValue = {
 const PricingModalContext = createContext<PricingModalContextValue | null>(null);
 
 export function PricingModalProvider({ children }: { children: ReactNode }) {
+  const t = useTranslation();
   const [open, setOpen] = useState(false);
 
   const closePricing = useCallback(() => {
@@ -66,16 +69,16 @@ export function PricingModalProvider({ children }: { children: ReactNode }) {
                 id="pricing-modal-title"
                 className="font-display text-2xl font-medium text-foreground sm:text-3xl"
               >
-                Choose your plan
+                {t("Choose your plan")}
               </h2>
               <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-                Start with your own references. Refine the details. Explore more versions of your idea.
+                {t("Start with your own references. Refine the details. Explore more versions of your idea.")}
               </p>
               <button
                 type="button"
                 onClick={closePricing}
                 className="fixed right-3 top-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-surface-soft text-muted-foreground transition-all duration-300 hover:bg-surface-strong hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:right-5 sm:top-5"
-                aria-label="Close pricing"
+                aria-label={t("Close pricing")}
               >
                 <X className="h-5 w-5" />
               </button>

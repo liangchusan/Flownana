@@ -9,7 +9,7 @@ import { BILLING_READ_OPTIONS, syncSubscriptionRecord } from "@/lib/subscription
 import { stripeObjectId } from "@/lib/stripe-billing-policy";
 import { assertStripePriceMatchesPlan, getPriceKeyFromStripePriceId, getStripePriceId, isPriceKey, isUpgradeAllowed, PLAN_DISPLAY, type PriceKey } from "@/lib/plans";
 import { buildUpgradeQuote } from "@/lib/upgrade-logic";
-import { checkoutCancelUrl } from "@/lib/checkout-return";
+import { checkoutBillingUrl, checkoutCancelUrl } from "@/lib/checkout-return";
 
 export class CheckoutConflictError extends Error {
   constructor(message = "Your previous checkout is still being confirmed. Check Billing before trying again.") { super(message); }
@@ -147,7 +147,7 @@ async function prepareCheckout(tx: Prisma.TransactionClient, user: BillingUser, 
   }
   const sessionParams: SavedCardCheckoutParams = { mode: "subscription", client_reference_id: user.id,
     line_items: [{ price: priceId, quantity: 1 }], expires_at: expiresAt.getTime() / 1000,
-    success_url: `${params.baseUrl}/account/billing?${upgrade ? "upgrade" : "checkout"}=success&session_id={CHECKOUT_SESSION_ID}`,
+    success_url: `${checkoutBillingUrl(params.baseUrl, params.returnTo)}?${upgrade ? "upgrade" : "checkout"}=success&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: checkoutCancelUrl(params.baseUrl, params.returnTo), metadata, subscription_data: { metadata },
     // Checkout collects opt-in consent; renewal-only cards stay hidden.
     saved_payment_method_options: { payment_method_save: "enabled", allow_redisplay_filters: ["always"] },

@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/components/layout/locale-provider";
+
 import { useId, useState, useLayoutEffect, useRef } from "react";
 import { Check, ChevronDown, Maximize } from "lucide-react";
 
@@ -29,6 +31,7 @@ export function GenerationSettings({ models, model, onModel, ratios, ratio, onRa
   durations?: number[]; duration?: number; onDuration?: (value: number) => void;
   followsImage?: boolean; notice?: string; placement?: "above" | "below" | "auto";
 }) {
+  const t = useTranslation();
   const [open, setOpen] = useState(false);
   const [resolvedPlacement, setResolvedPlacement] = useState<"above" | "below">("below");
   const titleId = useId();
@@ -71,43 +74,43 @@ export function GenerationSettings({ models, model, onModel, ratios, ratio, onRa
     return () => { window.removeEventListener("resize", position); document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
   }, [open, placement]);
   const name = models.find(m => m.id === model)?.label ?? model;
-  const ratioLabel = followsImage ? "Follows input image" : ratio.toLowerCase() === "auto" ? "Auto" : ratio;
-  const summary = `${ratioLabel}${resolutions.length ? ` · ${resolution}` : ""} · ${count ? `${count} ${count === 1 ? "image" : "images"}` : `${duration}s`}`;
+  const ratioLabel = followsImage ? t("Follows input image") : ratio.toLowerCase() === "auto" ? t("Auto") : ratio;
+  const summary = `${ratioLabel}${resolutions.length ? ` · ${resolution}` : ""} · ${count ? t(count === 1 ? "{count} image" : "{count} images", { count }) : t("{count} seconds", { count: duration ?? 0 })}`;
   return <div ref={root} className="relative min-w-0 flex-1" onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false); }}>
-    <button ref={trigger} type="button" aria-label={`Model and settings: ${name}, ${summary}`} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? titleId + "-panel" : undefined} onClick={() => setOpen(value => !value)}
+    <button ref={trigger} type="button" aria-label={t("Model and settings: {model}, {settings}", { model: name, settings: summary })} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? titleId + "-panel" : undefined} onClick={() => setOpen(value => !value)}
       className={`flex min-h-11 w-full min-w-0 items-center gap-1.5 rounded-ui px-2 text-left text-xs hover:bg-surface-soft active:bg-surface-strong ${interaction}`}>
       <span className="min-w-0 truncate font-medium">{name}</span>
       <span className="hidden shrink-0 text-muted-foreground lg:inline">· {summary}</span>
       <ChevronDown className="h-4 w-4 shrink-0" />
     </button>
-    {open && <section ref={panel} id={titleId + "-panel"} role="dialog" aria-modal="false" aria-label="Model and settings"
+    {open && <section ref={panel} id={titleId + "-panel"} role="dialog" aria-modal="false" aria-label={t("Model and settings")}
       className={`absolute left-[var(--settings-offset,0px)] ${resolvedPlacement === "above" ? "bottom-full mb-3" : "top-full mt-3"} z-50 flex h-[min(22.5rem,calc(100dvh-14rem))] w-[min(42.5rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-ui-xl border border-border bg-background shadow-float`}>
         <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,2fr)_minmax(0,3fr)] overflow-hidden md:grid-cols-5 md:grid-rows-1">
           <div className="min-h-0 overscroll-contain overflow-y-auto border-b border-border p-3 md:col-span-2 md:max-h-none md:border-b-0 md:border-r">
-            <p className="pl-7 pr-2 pb-3 text-xs font-medium text-muted-foreground">Models</p>
-            <div role="group" aria-label="Models" className="space-y-1">
+            <p className="pl-7 pr-2 pb-3 text-xs font-medium text-muted-foreground">{t("Models")}</p>
+            <div role="group" aria-label={t("Models")} className="space-y-1">
               {models.map(m => <button key={m.id} type="button" aria-pressed={m.id === model} onClick={() => onModel(m.id)}
                 className={`relative block min-h-11 w-full rounded-ui-lg py-2.5 pl-7 pr-2 text-left active:bg-surface-strong ${interaction} ${m.id === model ? "bg-surface-soft" : "hover:bg-surface-soft"}`}>
                 <Check className={`absolute left-1 top-3 h-4 w-4 ${m.id === model ? "text-foreground" : "invisible"}`} />
-                <span className="min-w-0"><span className="block text-sm font-medium">{m.label}</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{descriptions[m.label]}</span></span>
+                <span className="min-w-0"><span className="block text-sm font-medium">{m.label}</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{t(descriptions[m.label])}</span></span>
               </button>)}
             </div>
           </div>
           <div className="min-h-0 space-y-5 overflow-y-auto overscroll-contain p-4 md:col-span-3 md:p-5">
-            <fieldset><legend className="mb-2 text-xs font-medium text-muted-foreground">Aspect ratio</legend>
-              {followsImage ? <p className="rounded-ui bg-surface-soft px-3 py-2.5 text-xs">Follows input image</p> : <div className="flex flex-wrap gap-1 rounded-ui-lg bg-surface-soft p-1">
+            <fieldset><legend className="mb-2 text-xs font-medium text-muted-foreground">{t("Aspect ratio")}</legend>
+              {followsImage ? <p className="rounded-ui bg-surface-soft px-3 py-2.5 text-xs">{t("Follows input image")}</p> : <div className="flex flex-wrap gap-1 rounded-ui-lg bg-surface-soft p-1">
                 {ratios.map(r => <button key={r} type="button" aria-pressed={r === ratio} onClick={() => onRatio(r)} className={`flex min-h-14 min-w-11 flex-1 flex-col items-center justify-center gap-1.5 rounded-ui px-1.5 text-[11px] ${interaction} ${r === ratio ? "bg-background text-foreground shadow-soft" : "text-muted-foreground hover:bg-surface-strong"}`}>
                   <span className="flex h-5 items-center justify-center">{r.toLowerCase() === "auto" ? <Maximize className="h-3.5 w-3.5" /> : <span aria-hidden="true" className={`block rounded-sm border border-current ${shapes[r]}`} />}</span>
-                  {r.toLowerCase() === "auto" ? "Auto" : r}
+                  {r.toLowerCase() === "auto" ? t("Auto") : r}
                 </button>)}
               </div>}
             </fieldset>
-            {!!resolutions.length && <ChoiceGroup label="Resolution" values={resolutions} value={resolution} onChange={onResolution} />}
-            {onCount && <ChoiceGroup label="Images" values={["1", "2", "3", "4"]} value={String(count)} onChange={v => onCount(Number(v))} />}
-            {durations && onDuration && <fieldset><legend className="mb-2 text-xs font-medium text-muted-foreground">Video length</legend>
+            {!!resolutions.length && <ChoiceGroup label={t("Resolution")} values={resolutions} value={resolution} onChange={onResolution} />}
+            {onCount && <ChoiceGroup label={t("Images")} values={["1", "2", "3", "4"]} value={String(count)} onChange={v => onCount(Number(v))} />}
+            {durations && onDuration && <fieldset><legend className="mb-2 text-xs font-medium text-muted-foreground">{t("Video length")}</legend>
               <div className="rounded-ui-lg bg-surface-soft p-3">
                 <p className="mb-1 text-right text-sm font-medium" aria-live="polite">{duration}s</p>
-                <input type="range" min={0} max={Math.max(0, durations.length - 1)} step={1} value={Math.max(0, durations.indexOf(duration ?? 0))} disabled={durations.length < 2} aria-label="Video duration" aria-valuetext={`${duration} seconds`} onChange={e => onDuration(durations[Number(e.target.value)])} className={`h-6 w-full cursor-pointer accent-primary ${interaction}`} />
+                <input type="range" min={0} max={Math.max(0, durations.length - 1)} step={1} value={Math.max(0, durations.indexOf(duration ?? 0))} disabled={durations.length < 2} aria-label={t("Video duration")} aria-valuetext={t("{count} seconds", { count: duration ?? 0 })} onChange={e => onDuration(durations[Number(e.target.value)])} className={`h-6 w-full cursor-pointer accent-primary ${interaction}`} />
                 <div className="mt-1 flex justify-between text-[11px] text-muted-foreground"><span>{durations[0]}s</span><span>{durations.at(-1)}s</span></div>
               </div>
             </fieldset>}

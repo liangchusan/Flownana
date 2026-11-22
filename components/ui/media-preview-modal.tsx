@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/components/layout/locale-provider";
+
 import { Music, X } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { ResilientMedia } from "@/components/ui/resilient-media";
@@ -21,6 +23,7 @@ export function MediaPreviewModal({
   prompt?: string;
   onClose: () => void;
 }) {
+  const t = useTranslation();
   const renderMedia = ({
     src,
     onError,
@@ -46,7 +49,7 @@ export function MediaPreviewModal({
   return (
     <Modal
       onClose={onClose}
-      aria-label={`${type} preview`}
+      aria-label={t("{type} preview", { type: t(type === "audio" ? "Audio" : type === "video" ? "Video" : "Image") })}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -56,14 +59,14 @@ export function MediaPreviewModal({
         type="button"
         onClick={onClose}
         className="absolute right-3 top-3 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white transition-all duration-300 hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] sm:right-5 sm:top-5"
-        aria-label="Close preview"
+        aria-label={t("Close preview")}
       >
         <X className="h-5 w-5" />
       </button>
 
       <div className="flex max-h-[calc(100dvh-2rem)] max-w-[min(92vw,80rem)] items-center justify-center sm:max-h-[calc(100dvh-3rem)]">
         {creationId ? (
-          <ResilientMedia creationId={creationId} url={url} label={type === "audio" ? "Audio" : type === "video" ? "Video" : "Image"} className="rounded-ui-xl">
+          <ResilientMedia creationId={creationId} url={url} label={type === "audio" ? t("Audio") : type === "video" ? t("Video") : t("Image")} className="rounded-ui-xl">
             {renderMedia}
           </ResilientMedia>
         ) : renderMedia({ src: url, onError: () => undefined, onReady: () => undefined })}

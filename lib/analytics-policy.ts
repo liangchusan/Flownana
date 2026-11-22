@@ -1,3 +1,5 @@
+import { localizedRoute } from "./locales.ts";
+
 export const PRODUCTION_GA_ID = "G-2PTWF8DJE2";
 export const TEST_GA_ID = "G-RP4MTRCXT0";
 export const ANALYTICS_COOKIE = "flownana_analytics";
@@ -17,10 +19,11 @@ export function allowedAnalyticsHost(id: string, hostname: string) {
 const CAMPAIGN_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "gclid", "gbraid", "wbraid"] as const;
 const CLICK_KEYS = ["gclid", "gbraid", "wbraid"] as const;
 const PUBLIC_CAMPAIGN_PATHS = ["/", "/image", "/video", "/pricing", "/agent"];
+const campaignPath = (pathname: string) => PUBLIC_CAMPAIGN_PATHS.includes(localizedRoute(pathname)?.path ?? pathname);
 export function publicCampaignHref(destination: string, currentHref: string) {
   const source = new URL(currentHref);
   const target = new URL(destination, source);
-  if (target.origin !== source.origin || !PUBLIC_CAMPAIGN_PATHS.includes(source.pathname) || !PUBLIC_CAMPAIGN_PATHS.includes(target.pathname)) return destination;
+  if (target.origin !== source.origin || !campaignPath(source.pathname) || !campaignPath(target.pathname)) return destination;
   const combined = new URLSearchParams(target.search);
   for (const [key, value] of safeCampaignQuery(source.searchParams).query) if (!combined.has(key)) combined.set(key, value);
   const campaign = safeCampaignQuery(combined).query;
@@ -59,8 +62,8 @@ export function safeCampaignQuery(search: URLSearchParams, budget = 1500) {
 export function safePage(path: string, origin: string, referrer = "") {
   const url = new URL(path, origin);
   const known = ["/", "/image", "/video", "/agent", "/assets", "/pricing", "/explore", "/creations", "/account/billing", "/account/profile", "/privacy-policy", "/terms-of-service"];
-  const route = url.pathname.startsWith("/agent/") ? "/agent" : known.includes(url.pathname) ? url.pathname : "/other";
-  const publicEntry = ["/", "/image", "/video", "/pricing", "/agent"].includes(url.pathname);
+  const route = url.pathname.startsWith("/agent/") ? "/agent" : known.includes(url.pathname) || localizedRoute(url.pathname) ? url.pathname : "/other";
+  const publicEntry = campaignPath(url.pathname);
   const query = publicEntry ? safeCampaignQuery(url.searchParams, Math.min(1500, Math.max(0, 2000 - `${origin}${route}?`.length))).query : new URLSearchParams();
   let safeReferrer = "";
   try { const previous = new URL(referrer); if (["https:", "http:"].includes(previous.protocol)) safeReferrer = previous.origin; } catch { /* No referrer. */ }

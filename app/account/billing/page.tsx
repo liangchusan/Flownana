@@ -7,8 +7,15 @@ import { reconcilePendingPayment } from "@/lib/payment-reconciliation";
 import { BillingClient, type UpgradeInfo } from "./billing-client";
 import { getAccountScope } from "@/lib/account-scope";
 import type { VerifiedPurchase } from "@/lib/verified-purchase-display";
+import { requestLocale } from "@/lib/localized-metadata";
+import { messageTranslator } from "@/lib/locale-messages";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata() {
+  const t = messageTranslator(await requestLocale());
+  return { title: `${t("Billing")} | Flownana`, robots: { index: false, follow: false } };
+}
 
 type SearchParams = Record<string, string | string[] | undefined>;
 

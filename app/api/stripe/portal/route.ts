@@ -6,6 +6,7 @@ import { sessionAccountWhere } from "@/lib/account-session";
 import { getStripe } from "@/lib/stripe";
 import { prisma } from "@/lib/prisma";
 import { canProcessStripeBilling } from "@/lib/stripe-production-access";
+import { checkoutBillingUrl } from "@/lib/checkout-return";
 
 export async function POST(request: Request) {
   try {
@@ -32,10 +33,11 @@ export async function POST(request: Request) {
     const baseUrl =
       process.env.NEXTAUTH_URL || new URL(request.url).origin;
 
+    const returnTo = new URL(request.url).searchParams.get("returnTo");
     const stripe = getStripe();
     const portal = await stripe.billingPortal.sessions.create({
       customer: user.stripeCustomerId,
-      return_url: `${baseUrl}/account/billing`,
+      return_url: checkoutBillingUrl(baseUrl, returnTo),
     });
 
     return NextResponse.json({ url: portal.url });

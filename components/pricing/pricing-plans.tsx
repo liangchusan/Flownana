@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale, useTranslation } from "@/components/layout/locale-provider";
+
 import { useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { Sparkles, ImagePlus, WandSparkles, Film, MessageSquare, LayoutTemplate, Layers, RefreshCw, ShieldCheck } from "lucide-react";
@@ -22,6 +24,7 @@ import { trackCheckout, syncAnalyticsContext } from "@/lib/analytics";
 import { PricingExposure } from "@/components/analytics/pricing-exposure";
 import { signInForCurrentEnvironment } from "@/lib/auth-sign-in";
 import { fetchBillingSummary } from "@/lib/billing-summary-client";
+import { localizePath } from "@/lib/locales";
 import { getAccountScope } from "@/lib/account-scope";
 import { useAccountOperation } from "@/lib/use-account-operation";
 import { isAccountOperationCancelled } from "@/lib/account-operation";
@@ -76,6 +79,9 @@ function ScopedPricingPlans({
   initialBilling = "monthly",
   exposureReported,
 }: PricingPlansProps & { exposureReported: { current: boolean } }) {
+  const locale = useLocale();
+  const t = useTranslation();
+  const billingHref = localizePath("/account/billing", locale);
   const { data: session, status } = useSession();
   const { accountScope, capture } = useAccountOperation();
   const { showToast } = useToast();
@@ -122,7 +128,7 @@ function ScopedPricingPlans({
   }, [accountScope, summaryRetry]);
 
   const formatMoney = (amountCents: number, currency: string) =>
-    new Intl.NumberFormat("en-US", {
+    new Intl.NumberFormat(locale, {
       style: "currency",
       currency: currency.toUpperCase(),
       minimumFractionDigits: 2,
@@ -139,8 +145,8 @@ function ScopedPricingPlans({
     }
     if (!stripeEnabled) {
       showToast({
-        title: "Checkout unavailable",
-        message: "Stripe is not configured for this environment.",
+        title: t("Checkout unavailable"),
+        message: t("Stripe is not configured for this environment."),
         variant: "warning",
       });
       return;
@@ -167,8 +173,8 @@ function ScopedPricingPlans({
     } catch (error) {
       if (isAccountOperationCancelled(error)) return;
       showToast({
-        title: "Checkout failed",
-        message: error instanceof Error ? error.message : "Checkout failed",
+        title: t("Checkout failed"),
+        message: error instanceof Error ? t(error.message) : t("Checkout failed"),
         variant: "error",
       });
     } finally {
@@ -205,12 +211,12 @@ function ScopedPricingPlans({
         window.location.href = data.url;
         return;
       }
-      window.location.href = "/account/billing?upgrade=success";
+      window.location.href = `${billingHref}?upgrade=success`;
     } catch (error) {
       if (isAccountOperationCancelled(error)) return;
       showToast({
-        title: "Upgrade failed",
-        message: error instanceof Error ? error.message : "Upgrade failed",
+        title: t("Upgrade failed"),
+        message: error instanceof Error ? t(error.message) : t("Upgrade failed"),
         variant: "error",
       });
     } finally {
@@ -271,17 +277,17 @@ function ScopedPricingPlans({
 
       if (credit > 0) {
         setUpgradeChargeLine(
-          `Due today: ${payable}\n${targetTotal} new plan − ${formatMoney(credit, currency)} credit for ${months} unused month${months === 1 ? "" : "s"}.\nYour new subscription starts immediately.`
+          [t("Due today: {amount}", { amount: payable }), t(months === 1 ? "{total} new plan − {credit} credit for {months} unused month." : "{total} new plan − {credit} credit for {months} unused months.", { total: targetTotal, credit: formatMoney(credit, currency), months }), t("Your new subscription starts immediately.")].join("\n")
         );
       } else {
         setUpgradeChargeLine(
-          `Due today: ${payable}\n${targetTotal} for the new billing period.\nYour new subscription starts immediately.`
+          [t("Due today: {amount}", { amount: payable }), t("{amount} for the new billing period.", { amount: targetTotal }), t("Your new subscription starts immediately.")].join("\n")
         );
       }
     } catch (error) {
       if (isAccountOperationCancelled(error) || revision !== quoteRevision.current) return;
       setUpgradeQuoteError(
-        error instanceof Error ? error.message : "Failed to get upgrade quote."
+        error instanceof Error ? t(error.message) : t("Failed to get upgrade quote.")
       );
     } finally {
       if (revision === quoteRevision.current) setLoadingUpgradeQuote(false);
@@ -290,24 +296,24 @@ function ScopedPricingPlans({
 
   const ctaForPlan = (plan: PlanKey) => {
     if (accountScope && summaryState !== "ready") return {
-      label: summaryState === "loading" ? "Loading your plan…" : "Retry plan lookup",
+      label: summaryState === "loading" ? t("Loading your plan…") : t("Retry plan lookup"),
       disabled: summaryState === "loading",
-      note: summaryState === "error" ? "Your current plan could not be verified." : undefined,
+      note: summaryState === "error" ? t("Your current plan could not be verified.") : undefined,
       onClick: () => setSummaryRetry((value) => value + 1),
     };
     const priceKey = getPriceKey(plan, billing);
     if (summary?.paymentIssue) {
       return {
-        label: "Complete payment",
+        label: t("Complete payment"),
         disabled: false,
-        note: "Finish your existing payment in Billing before choosing another plan.",
-        onClick: () => { window.location.href = "/account/billing"; },
+        note: t("Finish your existing payment in Billing before choosing another plan."),
+        onClick: () => { window.location.href = billingHref; },
       };
     }
     const subscription = summary?.subscription;
     if (!subscription) {
       return {
-        label: pendingPlan === priceKey ? "Continue with this plan" : "Choose plan",
+        label: pendingPlan === priceKey ? t("Continue with this plan") : t("Choose plan"),
         disabled: false,
         onClick: () => subscribe(priceKey),
       };
@@ -316,43 +322,43 @@ function ScopedPricingPlans({
     const currentValue = `${subscription.planType}_${subscription.billingCycle}`;
     if (!isPriceKey(currentValue)) {
       return {
-        label: "Manage plan",
+        label: t("Manage plan"),
         disabled: false,
-        note: "Open billing to manage this subscription.",
+        note: t("Open billing to manage this subscription."),
         onClick: () => {
-          window.location.href = "/account/billing";
+          window.location.href = billingHref;
         },
       };
     }
     if (currentValue === priceKey) {
       return {
-        label: "Current plan",
+        label: t("Current plan"),
         disabled: true,
         onClick: () => undefined,
       };
     }
     if (isUpgradeAllowed(currentValue, priceKey)) {
       return {
-        label: "Upgrade",
+        label: t("Upgrade"),
         disabled: false,
         onClick: () => openUpgradeModal(priceKey),
       };
     }
     if (isLowerTier(priceKey, currentValue)) {
       return {
-        label: "Not available",
+        label: t("Not available"),
         disabled: true,
-        note: "Downgrades are managed in the billing portal.",
+        note: t("Downgrades are managed in the billing portal."),
         onClick: () => undefined,
       };
     }
     return {
-      label: "Not available",
+      label: t("Not available"),
       disabled: true,
       note:
         subscription.billingCycle === "yearly" && billing === "monthly"
-          ? "Yearly plans can only move to a higher yearly plan."
-          : "This upgrade path is not available.",
+          ? t("Yearly plans can only move to a higher yearly plan.")
+          : t("This upgrade path is not available."),
       onClick: () => undefined,
     };
   };
@@ -371,7 +377,7 @@ function ScopedPricingPlans({
             }`}
             aria-pressed={billing === "monthly"}
           >
-            Monthly
+            {t("Monthly")}
           </button>
           <button
             type="button"
@@ -383,9 +389,9 @@ function ScopedPricingPlans({
             }`}
             aria-pressed={billing === "yearly"}
           >
-            Yearly
+            {t("Yearly")}
             <span className="ml-2 rounded-full bg-brand-blue px-2.5 py-1 text-xs font-semibold text-background">
-              Save 50%
+              {t("Save 50%")}
             </span>
           </button>
         </div>
@@ -423,7 +429,7 @@ function ScopedPricingPlans({
                         : "bg-surface-soft text-muted-foreground"
                     }`}
                   >
-                    {isCurrent ? "Current plan" : "Most popular"}
+                    {isCurrent ? t("Current plan") : t("Most popular")}
                   </span>
                 )}
               </div>
@@ -433,19 +439,19 @@ function ScopedPricingPlans({
                 <span className="font-display text-5xl font-medium leading-none tracking-tight">
                   {monthlyEquivalent.toFixed(0)}
                 </span>
-                <span className="ml-1 text-xs text-muted-foreground">USD / month</span>
+                <span className="ml-1 text-xs text-muted-foreground">{t("USD / month")}</span>
               </div>
               <p className="mt-3 min-h-10 md:min-h-16 lg:min-h-10 text-xs leading-relaxed text-muted-foreground">
                 {billing === "yearly"
-                  ? `$${plan.yearlyPrice} billed yearly. Credits issued monthly.`
-                  : `$${plan.monthlyPrice} billed monthly.`}
+                  ? t("{amount} billed yearly. Credits issued monthly.", { amount: `$${plan.yearlyPrice}` })
+                  : t("{amount} billed monthly.", { amount: `$${plan.monthlyPrice}` })}
               </p>
 
               <p className="mt-3 text-sm text-muted-foreground">
-                {plan.credits.toLocaleString()} credits / month
+                {t("{count} credits / month", { count: plan.credits.toLocaleString(locale) })}
               </p>
               <p className="mt-7 min-h-12 text-base font-semibold leading-6 lg:mt-8">
-                {PLAN_POSITIONING[plan.planKey]}
+                {t(PLAN_POSITIONING[plan.planKey])}
               </p>
 
               <Button
@@ -454,7 +460,7 @@ function ScopedPricingPlans({
                 disabled={cta.disabled || loading !== null || status === "loading"}
                 onClick={cta.onClick}
               >
-                {loading === priceKey ? "Opening checkout…" : cta.label}
+                {loading === priceKey ? t("Opening checkout…") : cta.label}
               </Button>
               {cta.note && (
                 <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{cta.note}</p>
@@ -463,7 +469,7 @@ function ScopedPricingPlans({
                 {SHARED_FEATURES.map(({ icon: Icon, label }) => (
                   <li key={label} className="flex items-start gap-3">
                     <Icon className="mt-0.5 h-5 w-5 shrink-0 text-foreground" strokeWidth={1.6} />
-                    <span>{label}</span>
+                    <span>{t(label)}</span>
                   </li>
                 ))}
               </ul>
