@@ -1,4 +1,6 @@
+import { clearSignupCampaign } from "./signup-campaign-browser";
 import { ACCOUNT_SCOPE_HEADER } from "./account-scope";
+import { ANALYTICS_WITHDRAWAL_TIMEOUT_MS } from "./analytics-policy";
 const RECEIPTS = "flownana_advertising_receipts";
 const PENDING = "flownana_advertising_withdrawals";
 const INTENT = "flownana_advertising_intent";
@@ -47,6 +49,10 @@ export function advertisingState() {
   return { enabled, verified, granted: !pending && (scope ? grantedScope === scope : (regionalDefault || anonymousIntent()?.account === null) && !optedOut()), pending };
 }
 export function hasAdvertisingConsent() { return advertisingState().granted && enabled; }
+export function anonymousCampaignBasis(): "explicit" | "regional_default" | null {
+  if (scope || !hasAdvertisingConsent() || optedOut()) return null;
+  return anonymousIntent()?.account === null ? "explicit" : regionalDefault ? "regional_default" : null;
+}
 export function advertisingAccountScope() { return scope; }
 export function bindAdvertisingAccount(nextScope: string | null) {
   if (scope === nextScope) return;
@@ -118,6 +124,7 @@ export function ensureDefaultAdvertising(): Promise<void> {
   return ensuringDefault;
 }
 export function revokeAdvertising() {
+  clearSignupCampaign();
   revision++; grantedScope = null;
   try { window.localStorage.setItem(OPT_OUT, "denied"); window.localStorage.removeItem(INTENT); } catch { regionalDefault = false; }
   const receipts = read(RECEIPTS), pending = { ...withdrawals(), ...receipts };
@@ -135,7 +142,7 @@ export function reconcileAdvertisingWithdrawal(): Promise<void> {
       if (grantingScope === account) continue;
       try {
         const response = await fetch("/api/analytics/advertising", { method: "DELETE", headers: { "Content-Type": "application/json", [ACCOUNT_SCOPE_HEADER]: account },
-          body: JSON.stringify({ receipt: receipt === "account" ? undefined : receipt }), keepalive: true, signal: AbortSignal.timeout(15_000) });
+          body: JSON.stringify({ receipt: receipt === "account" ? undefined : receipt }), keepalive: true, signal: AbortSignal.timeout(ANALYTICS_WITHDRAWAL_TIMEOUT_MS) });
         if (!response.ok) continue;
         const pending = read(PENDING), receipts = read(RECEIPTS);
         if (pending[account] === receipt) delete pending[account];

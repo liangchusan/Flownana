@@ -2,10 +2,14 @@ import { localizedRoute } from "./locales.ts";
 
 export const PRODUCTION_GA_ID = "G-2PTWF8DJE2";
 export const TEST_GA_ID = "G-RP4MTRCXT0";
+export const ANALYTICS_SESSION_HEADER = "x-flownana-analytics-session";
 export const ANALYTICS_COOKIE = "flownana_analytics";
 // A restrictive preference only. Its absence never creates analytics consent.
 export const ANALYTICS_BLOCK_COOKIE = "flownana_analytics_blocked";
 export const CONTEXT_MAX_AGE_MS = 72 * 60 * 60_000;
+// Withdrawal may wait for an already-started 8-second bounded transport to finish.
+export const ANALYTICS_WITHDRAWAL_TRANSACTION_MS = 20_000;
+export const ANALYTICS_WITHDRAWAL_TIMEOUT_MS = 30_000;
 export type AnalyticsContext = { clientId: string; sessionId: number; capturedAt: number; measurementId: string; collectionBasis?: "explicit" | "regional_default"; collectionCountry?: string; withdrawalToken?: string };
 
 export function measurementIdForEnvironment(environment: string | undefined, id: string | undefined) {
@@ -16,7 +20,7 @@ export function allowedAnalyticsHost(id: string, hostname: string) {
   if (id === PRODUCTION_GA_ID) return ["flownana.com", "www.flownana.com"].includes(hostname);
   return id === TEST_GA_ID && (hostname === "localhost" || hostname === "127.0.0.1" || hostname.endsWith(".vercel.app"));
 }
-const CAMPAIGN_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "gclid", "gbraid", "wbraid"] as const;
+const CAMPAIGN_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "gclid", "gbraid", "wbraid", "gad_campaignid", "gad_source"] as const;
 const CLICK_KEYS = ["gclid", "gbraid", "wbraid"] as const;
 const PUBLIC_CAMPAIGN_PATHS = ["/", "/image", "/video", "/pricing", "/agent"];
 const campaignPath = (pathname: string) => PUBLIC_CAMPAIGN_PATHS.includes(localizedRoute(pathname)?.path ?? pathname);
@@ -36,12 +40,14 @@ export function safeCampaignQuery(search: URLSearchParams, budget = 1500) {
   const accepted = new Map<string, string>();
   const rejected: Record<string, number> = {};
   const reject = (reason: string) => { rejected[reason] = (rejected[reason] || 0) + 1; };
-  const priority = [...CLICK_KEYS, ...CAMPAIGN_KEYS.filter(key => !CLICK_KEYS.includes(key as typeof CLICK_KEYS[number]))];
+  const priority = [...CLICK_KEYS, "gad_campaignid", "gad_source", "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"] as const;
   let used = 0;
   for (const key of priority) {
     const values = search.getAll(key);
     if (!values.length) continue;
     if (new Set(values).size > 1) { reject("conflicting_values"); continue; }
+    if ((key === "gad_campaignid" && !/^[1-9][0-9]{0,19}$/.test(values[0])) ||
+        (key === "gad_source" && !/^[0-9]{1,3}$/.test(values[0]))) { reject("invalid_google_parameter"); continue; }
     const click = CLICK_KEYS.includes(key as typeof CLICK_KEYS[number]);
     const value = click ? values[0] : values[0].normalize("NFC");
     if (!value || value.length > (click ? 512 : 200)) { reject("length"); continue; }
@@ -56,6 +62,14 @@ export function safeCampaignQuery(search: URLSearchParams, budget = 1500) {
   }
   const query = new URLSearchParams();
   for (const key of CAMPAIGN_KEYS) if (accepted.has(key)) query.set(key, accepted.get(key)!);
+  // Sanitizing an incomplete or ambiguous landing must not turn it into a
+  // confident campaign match on the next public page.
+  const incomplete = ["utm_source", "utm_medium", "utm_campaign", "gad_campaignid", "gad_source"]
+    .some(key => search.has(key) && !query.has(key));
+  if (incomplete || rejected.conflicting_values) {
+    query.delete("gad_campaignid");
+    query.delete("utm_campaign");
+  }
   return { query, rejected };
 }
 // Safe routes and campaign tokens only; never arbitrary paths, titles or query strings.

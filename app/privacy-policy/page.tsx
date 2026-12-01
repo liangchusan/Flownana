@@ -6,7 +6,7 @@ export const metadata = {
 };
 
 export default function PrivacyPolicyPage() {
-  const lastUpdated = "October 27, 2026";
+  const lastUpdated = "December 1, 2026";
 
   return (
     <div className="min-h-screen bg-background">
@@ -111,6 +111,13 @@ export default function PrivacyPolicyPage() {
             server withdrawal when your connection returns. We also use an essential preference cookie, lasting up
             to 180 days, to prevent old analytics context from being used during sign-in when measurement is
             disabled or withdrawal is pending. It contains no advertising, session, or account identifier.
+          </p>
+          <p>
+            When analytics and ad measurement are allowed, we remember the first recognized Google Ads
+            campaign in this browser for up to 72 hours. If you create an account during that period,
+            we keep the campaign identifier and the time and basis of collection with your account
+            until you withdraw permission or delete the account. A first-party withdrawal cookie lets
+            this browser request removal after sign-out. You can also withdraw while signed in.
           </p>
           <p><PrivacySettingsTrigger className="rounded-ui text-sm underline underline-offset-4 transition-all duration-300 hover:text-text-secondary active:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Open privacy settings</PrivacySettingsTrigger></p>
           <p>

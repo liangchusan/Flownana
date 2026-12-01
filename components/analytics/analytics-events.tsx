@@ -2,15 +2,16 @@
 import Script from "next/script";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
-import { usePathname } from "next/navigation";
-import { captureAnalyticsContext, GA_ENABLED, GA_MEASUREMENT_ID, hasAnalyticsConsent, reconcileAnalyticsRevocation, setTagDisabled, trackPageView } from "@/lib/analytics";
+import { usePathname, useSearchParams } from "next/navigation";
+import { captureSignupCampaign, captureAnalyticsContext, GA_ENABLED, GA_MEASUREMENT_ID, hasAnalyticsConsent, reconcileAnalyticsRevocation, setTagDisabled, trackPageView } from "@/lib/analytics";
 import { allowedAnalyticsHost, safePage, TEST_GA_ID } from "@/lib/analytics-policy";
 import { ACCOUNT_SCOPE_HEADER, getAccountScope } from "@/lib/account-scope";
 import { ADVERTISING_EVENT, bindAdvertisingAccount, ensureDefaultAdvertising, hasAdvertisingConsent, reconcileAdvertisingWithdrawal, refreshAdvertisingConsent } from "@/lib/advertising-consent";
 
 export function AnalyticsEvents({ measurementAllowed }: { measurementAllowed: boolean }) {
   const pathname = usePathname();
-  const { data: session } = useSession();
+  const search = useSearchParams();
+  const { data: session, status } = useSession();
   const scope = getAccountScope(session?.user);
   const [enabled, setEnabled] = useState(false);
   const [ready, setReady] = useState(false);
@@ -80,5 +81,16 @@ export function AnalyticsEvents({ measurementAllowed }: { measurementAllowed: bo
     const timer = window.setInterval(() => { void sync(); }, 60_000);
     return () => { abort.abort(); window.clearInterval(timer); };
   }, [scope, enabled, ready]);
+  useEffect(() => {
+    if (!measurementAllowed || status !== "unauthenticated") return;
+    const capture = () => { void captureSignupCampaign(); };
+    capture();
+    window.addEventListener("flownana:analytics-consent", capture);
+    window.addEventListener(ADVERTISING_EVENT, capture);
+    return () => {
+      window.removeEventListener("flownana:analytics-consent", capture);
+      window.removeEventListener(ADVERTISING_EVENT, capture);
+    };
+  }, [measurementAllowed, pathname, search, status]);
   return enabled && GA_MEASUREMENT_ID ? <Script id="flownana-google-tag" src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`} strategy="afterInteractive" onReady={() => setReady(true)} /> : null;
 }

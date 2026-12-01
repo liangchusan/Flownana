@@ -57,9 +57,14 @@ export async function reportVerifiedInvoice(invoiceId: string, expectedUserId?: 
     const current = await tx.user.findUnique({ where: { id: userId } });
     if (!current || current.createdAt.getTime() !== user.createdAt.getTime()) throw new Error("Analytics account changed");
     const reservation = sub.metadata.checkoutReservationId ? await tx.checkoutReservation.findUnique({ where: { id: sub.metadata.checkoutReservationId } }) : null;
-    const context = reservation?.stripeSessionId && invoice.billing_reason !== "subscription_cycle"
-      ? await getAccountAnalyticsContext(tx, userId, `checkout:${reservation.stripeSessionId}`)
-      : await getAccountAnalyticsContext(tx, userId);
+    let context = null;
+    if (invoice.billing_reason === "subscription_cycle") {
+      context = await getAccountAnalyticsContext(tx, userId);
+    } else if (reservation?.userId === userId && reservation.accountCreatedAt.getTime() === user.createdAt.getTime()) {
+      context = await getAccountAnalyticsContext(tx, userId, `reservation:${reservation.id}`);
+      // Reservations created by older releases used the Stripe Checkout ID.
+      if (!context && reservation.stripeSessionId) context = await getAccountAnalyticsContext(tx, userId, `checkout:${reservation.stripeSessionId}`);
+    }
     await queueAnalyticsReport(tx, { userId, key: invoice.id, name: "purchase", params, context, occurredAt });
   });
 }

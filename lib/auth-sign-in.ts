@@ -1,7 +1,7 @@
 "use client";
 
 import { prepareAnalyticsForSignIn } from "@/lib/analytics-sign-in";
-import { hasAnalyticsConsent } from "@/lib/analytics";
+import { captureSignupCampaign, hasAnalyticsConsent } from "@/lib/analytics";
 import { signIn } from "next-auth/react";
 import { getCurrentAuthCallbackUrl } from "@/lib/auth-callback";
 import { requestLoginDialog } from "@/lib/login-dialog-store";
@@ -48,9 +48,11 @@ export function continueSignInForCurrentEnvironment(reopenPricing = false): Retu
   if (typeof window !== "undefined") window.addEventListener("pageshow", returned);
   operation.promise = (async () => {
     const synced = await prepareAnalyticsForSignIn();
+    const campaignAllowed = await captureSignupCampaign();
     operation.started = true;
     const result = await signIn(getSignInProviderId(), {
       callbackUrl: operation.pricing ? new URL(`${callbackUrl.split("#")[0]}#pricing`, origin || "http://localhost").href : callbackUrl,
+      campaignAllowed: campaignAllowed ? "1" : "0",
       analyticsReady: synced && hasAnalyticsConsent() ? "1" : "0",
     });
     if (result?.error) reset();

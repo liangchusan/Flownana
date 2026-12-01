@@ -1,5 +1,7 @@
 "use client";
 
+import { measurementHeaders } from "@/lib/analytics";
+
 import { useTranslation } from "@/components/layout/locale-provider";
 import { translateGenerationMessage } from "@/lib/locale-messages";
 
@@ -396,6 +398,8 @@ export function VideoCreationForm({
     let accepted = false;
     try {
       const operation = (captureGeneration || capture)();
+      const headers = await measurementHeaders(operation.headers, operation.signal);
+      operation.assertCurrent();
       const response = await axios.post("/api/veo/generate", {
         prompt: requestPrompt,
         inputs: requestInputs.length > 0 ? requestInputs : undefined,
@@ -404,7 +408,7 @@ export function VideoCreationForm({
         aspectRatio: requestAspectRatio,
         generateAudio: showSound ? sound !== "Off" : false,
         runId: optimisticId,
-      }, { headers: operation.headers, signal: operation.signal });
+      }, { headers, signal: operation.signal });
       operation.assertCurrent();
       if (response.data.success) {
         const taskId = response.data.taskId;

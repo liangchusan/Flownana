@@ -1,4 +1,5 @@
 "use client";
+import { measurementHeaders } from "@/lib/analytics";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -75,7 +76,9 @@ function ScopedAgentWorkspace({ id, templateId, sourceId }: { id?: string; templ
     }
     setBusy(true); setError(""); const op = capture();
     try {
-      const res = await fetch("/api/agent", { method: "POST", headers: { ...op.headers, "Content-Type": "application/json" }, signal: op.signal, body: JSON.stringify({ action: name, conversationId: id, ...extra }) });
+      const headers = name === "confirm" ? await measurementHeaders(op.headers, op.signal) : op.headers;
+      op.assertCurrent();
+      const res = await fetch("/api/agent", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, signal: op.signal, body: JSON.stringify({ action: name, conversationId: id, ...extra }) });
       const data = await res.json(); op.assertCurrent();
       if (!res.ok) { throw new Error(data.error); }
       if (name === "retry_media") retryIds.current.delete((extra as { generationId: string }).generationId);

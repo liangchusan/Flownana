@@ -1,5 +1,6 @@
 "use client";
 
+import { measurementHeaders } from "@/lib/analytics";
 import { useTranslation } from "@/components/layout/locale-provider";
 import { translateGenerationMessage } from "@/lib/locale-messages";
 
@@ -308,6 +309,8 @@ export function GenerateForm({
     const generateOne = async (outputIndex: number) => {
       try {
         const operation = (captureGeneration || capture)();
+        const headers = await measurementHeaders(operation.headers, operation.signal);
+        operation.assertCurrent();
         const response = await axios.post("/api/generate", {
           prompt: requestPrompt,
           imageUrls: requestImages,
@@ -318,7 +321,7 @@ export function GenerateForm({
           runId: optimisticId,
           outputIndex,
           outputCount,
-        }, { headers: operation.headers, signal: operation.signal });
+        }, { headers, signal: operation.signal });
         operation.assertCurrent();
         if (!response.data.success) throw { response };
         const taskId = response.data.taskId;

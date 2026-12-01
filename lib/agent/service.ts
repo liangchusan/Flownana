@@ -1,4 +1,5 @@
-import { getAccountAnalyticsContext, saveAnalyticsContext, serverMeasurementId } from "@/lib/analytics-server";
+import type { AnalyticsContext } from "@/lib/analytics-policy";
+import { saveActionContext } from "@/lib/analytics-server";
 import { inspectReference, validateReferenceDurations } from "@/lib/inspect-reference";
 import { getVideoInputCapabilities } from "@/lib/generation-input-capabilities";
 import { Prisma, type AgentTurn, type MediaAsset } from "@prisma/client";
@@ -168,7 +169,7 @@ export async function repriceAgentQuote(account: GenerationAccount, id: string, 
   });
 }
 
-export async function confirmAgentQuote(account: GenerationAccount, id: string, turnId: string) {
+export async function confirmAgentQuote(account: GenerationAccount, id: string, turnId: string, analyticsContext?: AnalyticsContext | null) {
   // Download validation runs before the account transaction; that transaction still
   // rechecks revision, ownership, entitlement and price before any charge.
   const preflight = await prisma.agentTurn.findFirst({ where: { id: turnId, conversationId: id, conversation: { userId: account.id, deletedAt: null } } });
@@ -222,10 +223,7 @@ export async function confirmAgentQuote(account: GenerationAccount, id: string, 
           runId: turn.id, outputIndex: index, outputCount: quote.count, inputKinds: quote.inputs.map(i => i.kind),
           ...(quote.templateId ? { templateId: quote.templateId, templateVersion: quote.templateVersion! } : {}),
         } } });
-      if (serverMeasurementId()) {
-        const context = await getAccountAnalyticsContext(tx, account.id);
-        if (context) { const user = await tx.user.findUniqueOrThrow({ where: { id: account.id } }); await saveAnalyticsContext(tx, user, context, `generation:${g.id}`); }
-      }
+      if (account.accountCreatedAt) await saveActionContext(tx, { id: account.id, createdAt: new Date(account.accountCreatedAt) }, analyticsContext, `generation:${g.id}`);
       await syncGenerationMediaAssets({ generationId: g.id, userId: account.id, tx, assets: assets.map((a, position) => ({ media: { url: a!.url, contentType: a!.contentType ?? undefined, sizeBytes: a!.sizeBytes ?? undefined }, role: "input", type: a!.type as "image" | "video" | "music", position })) });
       outputs.push(g);
     }

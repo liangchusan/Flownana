@@ -1,5 +1,5 @@
 import { commerceEvent, type AnalyticsContext } from "@/lib/analytics-policy";
-import { saveAnalyticsContext } from "@/lib/analytics-server";
+import { saveActionContext } from "@/lib/analytics-server";
 import { randomUUID } from "node:crypto";
 import type Stripe from "stripe";
 import { Prisma, type CheckoutReservation } from "@prisma/client";
@@ -206,7 +206,9 @@ export async function createReservedCheckout(params: { userId: string; accountCr
       const existing = await tx.checkoutReservation.findFirst({ where: { userId: user.id, closedAt: null } });
       if (existing) return existing;
       await reconcileLegacyCheckouts(stripe, tx, user);
-      return prepareCheckout(tx, user, stripe, params);
+      const reservation = await prepareCheckout(tx, user, stripe, params);
+      await saveActionContext(tx, user, params.analyticsContext, `reservation:${reservation.id}`);
+      return reservation;
     }, params.accountCreatedAt);
     const result = await withBillingUser(params.userId, async (tx, user) => {
       const reservation = await tx.checkoutReservation.findUniqueOrThrow({ where: { id: prepared.id } });
@@ -233,7 +235,6 @@ export async function createReservedCheckout(params: { userId: string; accountCr
         }
       }
       if (session.status !== "open" || !session.url) throw new CheckoutConflictError();
-      if (params.analyticsContext) await saveAnalyticsContext(tx, user, params.analyticsContext, `checkout:${session.id}`);
       const subtotal = session.amount_subtotal;
       const discount = session.total_details?.amount_discount;
       const event = subtotal !== null && discount !== undefined ? commerceEvent(reservation.priceKey, subtotal - discount, session.currency || "") : null;

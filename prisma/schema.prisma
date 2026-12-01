@@ -30,7 +30,27 @@ model User {
   upgradeConsumptions UpgradeConsumption[]
   analyticsContexts AnalyticsContext[]
   analyticsReports AnalyticsReport[]
+  signupCampaign     SignupCampaign?
   signupBonusDecision SignupBonusDecision?
+}
+
+// Pending OAuth attempts contain only opaque proofs. Campaign data is set at new-account creation.
+model SignupCampaign {
+  touchHash   String   @id
+  flowHash    String   @unique
+  browserHash String
+  environment String
+  expiresAt   DateTime
+  userId      String?  @unique
+  user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaignId  String?
+  basis       String?
+  capturedAt  DateTime?
+  boundAt     DateTime?
+
+  @@index([environment, browserHash])
+  @@index([environment, campaignId])
+  @@index([expiresAt])
 }
 
 model SignupBonusDecision {

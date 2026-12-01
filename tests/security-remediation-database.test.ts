@@ -46,7 +46,9 @@ test("security repairs: actual PostgreSQL ownership, concurrency, parser leases 
     session = null;
     const withdraw = (cookie: string) => api.DELETE(new Request("http://localhost/api/analytics/context", { method: "DELETE", headers: { origin: "http://localhost", cookie } }));
     assert.equal((await withdraw(cookieB)).status, 200);
-    assert.equal(await db.analyticsContext.count({ where: { userId: a.id } }), 1);
+    assert.deepEqual((await db.analyticsContext.findMany({ where: { userId: a.id }, select: { id: true }, orderBy: { id: "asc" } })).map(r => r.id),
+      [reports.contextKey(a.id), reports.contextKey(a.id, `browser:${contextA.withdrawalToken}`)]);
+    assert.equal(await db.analyticsContext.count({ where: { userId: b.id } }), 0);
     assert.equal((await db.analyticsReport.findFirstOrThrow({ where: { userId: a.id, name: "generation_completed" } })).status, "pending");
     assert.equal((await db.analyticsReport.findFirstOrThrow({ where: { userId: b.id } })).status, "revoked");
     assert.equal((await withdraw(refreshed)).status, 200);

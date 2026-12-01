@@ -1,3 +1,4 @@
+import { actionContextFromRequest } from "@/lib/analytics-server";
 import { validateReferenceDurations } from "@/lib/inspect-reference";
 import { matchesRequestAccount } from "@/lib/account-scope";
 import { authOptions } from "@/lib/auth-options";
@@ -123,7 +124,7 @@ export async function POST(request: NextRequest) {
     };
     await recoverGenerationObligations(account);
     reservationAttempted = true;
-    reserved = await reserveGeneration({ account, type: "video", prompt: prompt.trim(), modelOptionId: option.id,
+    reserved = await reserveGeneration({ analyticsContext: actionContextFromRequest(request), account, type: "video", prompt: prompt.trim(), modelOptionId: option.id,
       creditsCost, parameters,
       inputs: inputMedia.map((media, position) => ({ media, position, role: "input",
         type: requestedInputs[position].kind === "audio" ? "music" : requestedInputs[position].kind as "image" | "video" })),

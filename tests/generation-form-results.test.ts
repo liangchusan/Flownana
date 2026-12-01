@@ -20,7 +20,7 @@ function fixture(t: TestContext, post: () => Promise<unknown>, read?: () => Prom
     axios: { post, get: read },
     "next-auth/react": { useSession: () => ({ data: { user: { id: "fixture" } }, status: "authenticated" }) },
     "@/lib/use-account-operation": { useAccountOperation: () => ({ accountScope: "fixture", capture: () => ({ headers: {}, signal: new AbortController().signal, assertCurrent: () => {} }) }) },
-    "@/lib/analytics": { trackEvent: (event: string) => events.push(event) },
+    "@/lib/analytics": { measurementHeaders: async (headers: object) => headers, trackEvent: (event: string) => events.push(event) },
     "@/components/blocks/app-toast-provider": { useToast: () => ({ showToast: (notice: any) => notices.push(notice) }) },
   });
   const run = async (type: "image" | "video") => {

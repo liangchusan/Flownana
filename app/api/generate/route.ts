@@ -1,3 +1,4 @@
+import { actionContextFromRequest } from "@/lib/analytics-server";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import type { Generation } from "@prisma/client";
@@ -111,7 +112,7 @@ export async function POST(request: NextRequest) {
     };
     await recoverGenerationObligations(account);
     reservationAttempted = true;
-    reserved = await reserveGeneration({
+    reserved = await reserveGeneration({ analyticsContext: actionContextFromRequest(request),
       account, type: "image", prompt: prompt.trim(), creditsCost: cost, parameters,
       modelOptionId: inputMedia.length ? modelOption.imageToImageModel : modelOption.textToImageModel,
       inputs: inputMedia.map((media, position) => ({ media, position, type: "image", role: "input" })),

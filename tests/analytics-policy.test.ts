@@ -133,7 +133,7 @@ test("Google tag initialization uses the SDK command object and configures one c
   });
   const source = createSourceLoader({
     react: { useLayoutEffect() {}, useEffect: (work: () => unknown) => effects.push(work), useRef: () => ({ current: null }), useState: () => [false, () => {}] },
-    "next-auth/react": { useSession: () => ({ data: null }) }, "next/navigation": { usePathname: () => "/" },
+    "next-auth/react": { useSession: () => ({ data: null }) }, "next/navigation": { useSearchParams: () => new URLSearchParams(), usePathname: () => "/" },
     "@/lib/analytics": { GA_ENABLED: true, GA_MEASUREMENT_ID: TEST_GA_ID, hasAnalyticsConsent: () => true, setTagDisabled() {}, reconcileAnalyticsRevocation: async () => true },
   });
   source<any>("components/analytics/analytics-events.tsx").AnalyticsEvents({ measurementAllowed: true });

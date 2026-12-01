@@ -76,11 +76,11 @@ test("verified analytics facts, concurrency and recovery on isolated PostgreSQL"
     assert.equal(reports.contextFromRequest(new Request("http://localhost", { headers: { cookie: regionalCookie, "x-vercel-ip-country": "DE" } })), null);
     assert.equal(reports.contextFromRequest(new Request("http://localhost", { headers: { cookie: regionalCookie, "sec-gpc": "1" } })), null);
     assert.ok(reports.contextFromRequest(new Request("http://localhost", { headers: { cookie: regionalCookie, "sec-gpc": "1" } }), true));
-    const response = await post(fresh, { [ACCOUNT_SCOPE_HEADER]: getAccountScope(session.user)! });
+    const response = await post({ ...fresh, capturedAt: Date.now() + 60_000 }, { cookie: regionalCookie, [ACCOUNT_SCOPE_HEADER]: getAccountScope(session.user)! });
     assert.equal(response.status, 200); assert.match(response.headers.get("set-cookie")!, /HttpOnly/);
     const cookie = response.headers.get("set-cookie")!.split(";")[0];
     const savedContext = reports.contextFromRequest(new Request("http://localhost", { headers: { cookie } }))!;
-    assert.equal(savedContext.clientId, fresh.clientId); assert.ok(savedContext.capturedAt >= fresh.capturedAt);
+    assert.equal(savedContext.clientId, fresh.clientId); assert.ok(savedContext.capturedAt >= fresh.capturedAt && savedContext.capturedAt <= Date.now());
     await db.$transaction(async tx => {
       assert.deepEqual(await reports.getAccountAnalyticsContext(tx, user.id), savedContext);
       await reports.saveAnalyticsContext(tx, user, savedContext, "checkout:cs_withdrawal");
@@ -89,6 +89,9 @@ test("verified analytics facts, concurrency and recovery on isolated PostgreSQL"
     session = null;
     const withdrawn = await api.DELETE(new Request("http://localhost/api/analytics/context", { method: "DELETE", headers: { origin: "http://localhost", cookie } }));
     assert.equal(withdrawn.status, 200); assert.match(withdrawn.headers.get("set-cookie")!, /Max-Age=0/);
+    assert.equal(await db.analyticsContext.count({ where: { userId: user.id } }), 0);
+    session = { user: { id: user.id, accountCreatedAt: user.createdAt.toISOString() } };
+    assert.equal((await post(fresh, { cookie, [ACCOUNT_SCOPE_HEADER]: getAccountScope(session.user)! })).status, 409);
     assert.equal(await db.analyticsContext.count({ where: { userId: user.id } }), 0);
     const row = await db.analyticsReport.findFirstOrThrow({ where: { userId: user.id } });
     assert.equal(row.status, "revoked"); assert.equal(row.context, null);
@@ -101,6 +104,27 @@ test("verified analytics facts, concurrency and recovery on isolated PostgreSQL"
     }))));
     const rows = await db.analyticsReport.findMany({ where: { userId: user.id } });
     assert.equal(rows.length, 1); assert.equal(rows[0].environment, "test");
+  });
+  await t.test("actions use only the initiating device, and withdrawal prevents a late task or checkout attaching its session", async () => {
+    const user = await account();
+    const first = { ...context, withdrawalToken: "2".repeat(64) };
+    const other = { ...context, sessionId: context.sessionId + 1, clientId: "654.987", withdrawalToken: "3".repeat(64) };
+    const header = "x-flownana-analytics-session";
+    const request = (pair: string) => new Request("http://localhost", { headers: { cookie: reports.ANALYTICS_COOKIE + "=" + reports.signAnalyticsContext(first), [header]: pair } });
+    assert.equal(reports.actionContextFromRequest(request("unavailable")), null);
+    assert.equal(reports.actionContextFromRequest(request(other.clientId + "/" + other.sessionId)), null);
+    assert.deepEqual(reports.actionContextFromRequest(request(first.clientId + "/" + first.sessionId)), first);
+    await db.$transaction(async tx => {
+      for (const v of [first, other]) await reports.saveAnalyticsContext(tx, user, v, `browser:${v.withdrawalToken}`);
+      await reports.saveActionContext(tx, user, first, "generation:one");
+      await reports.saveActionContext(tx, user, other, "reservation:two");
+      await reports.saveActionContext(tx, user, other, "generation:one");
+      assert.deepEqual(await reports.getAccountAnalyticsContext(tx, user.id, "generation:one"), first);
+      assert.deepEqual(await reports.getAccountAnalyticsContext(tx, user.id, "reservation:two"), other);
+      await tx.analyticsContext.delete({ where: { id: reports.contextKey(user.id, `browser:${first.withdrawalToken}`) } });
+      await reports.saveActionContext(tx, user, first, "generation:late");
+      assert.equal(await reports.getAccountAnalyticsContext(tx, user.id, "generation:late"), null);
+    });
   });
   await t.test("generation completion reports only after durable success; replay, failures and multiple outputs remain correct", async () => {
     const user = await account();
@@ -128,6 +152,8 @@ test("verified analytics facts, concurrency and recovery on isolated PostgreSQL"
       variants: ["A", "B", "C", "D"].map(title => ({ title, direction: `${title} concept` })), outputCount: 4,
     } }) } });
     const lifecycle = source<typeof import("../lib/generation-lifecycle")>("lib/generation-lifecycle.ts");
+    const actionContext = { ...context, withdrawalToken: "1".repeat(64) };
+    await db.$transaction(tx => reports.saveAnalyticsContext(tx, user, actionContext, `browser:${actionContext.withdrawalToken}`));
     let successes = 0;
     async function settle(outputs: any[]) {
       // A later browsing session must not change attribution for already accepted jobs.
@@ -143,22 +169,22 @@ test("verified analytics facts, concurrency and recovery on isolated PostgreSQL"
       assert.equal(await db.analyticsReport.count({ where: { userId: user.id, name: "generation_completed", status: "pending" } }), successes);
     }
     for (const type of ["image", "video"] as const) {
-      await db.$transaction(tx => reports.saveAnalyticsContext(tx, user, context));
-      await settle([await lifecycle.reserveGeneration({ account: scoped, type, prompt: "PRIVATE", modelOptionId: "fixture", creditsCost: 2, parameters: {}, inputs: [] })]);
+      await db.$transaction(tx => reports.saveAnalyticsContext(tx, user, { ...context, clientId: "777.999" }));
+      await settle([await lifecycle.reserveGeneration({ account: scoped, analyticsContext: actionContext, type, prompt: "PRIVATE", modelOptionId: type === "video" ? "geminiomni11_720_4" : "fixture", creditsCost: 2, parameters: {}, inputs: [] })]);
     }
-    await db.$transaction(tx => reports.saveAnalyticsContext(tx, user, context));
+    await db.$transaction(tx => reports.saveAnalyticsContext(tx, user, { ...context, clientId: "777.999" }));
     const templates = source<typeof import("../lib/image-templates/service")>("lib/image-templates/service.ts");
     const runId = randomUUID();
     const run = await templates.analyzeTemplateRun(scoped, runId, 0, { templateId: "logo", prompt: "Create a symbol", images: [], answers: {} });
     const unit = source<typeof import("../lib/generation-pricing")>("lib/generation-pricing.ts").getImageGenerationCredits("gpt-image-2-6-sunburst", "1K", 0)!;
-    const batch = await templates.generateTemplateRun(scoped, runId, run.revision, { count: 4, resolution: "1K", aspectRatio: "1:1", quotedCredits: unit * 4 });
+    const batch = await templates.generateTemplateRun(scoped, runId, run.revision, { count: 4, resolution: "1K", aspectRatio: "1:1", quotedCredits: unit * 4 }, actionContext);
     await settle(batch.outputs);
-    await db.$transaction(tx => reports.saveAnalyticsContext(tx, user, context));
+    await db.$transaction(tx => reports.saveAnalyticsContext(tx, user, { ...context, clientId: "777.999" }));
     const agent = source<typeof import("../lib/agent/service")>("lib/agent/service.ts");
     const started = await agent.beginAgentTurn(scoped, { id: randomUUID(), conversationId: randomUUID(), revision: 0, prompt: "Create a symbol", inputs: [] });
     const quote = source<typeof import("../lib/agent/contract")>("lib/agent/contract.ts").buildQuote({ type: "image", summary: "Two symbols", prompt: "Create symbols", exactText: [], count: 2, directions: [] } as any, [], { userText: "Create symbols" });
     await agent.finishAgentTurn(scoped, started.turn, { response: "Review", suggestions: [], quote });
-    const generated = await agent.confirmAgentQuote(scoped, started.turn.conversationId, started.turn.id);
+    const generated = await agent.confirmAgentQuote(scoped, started.turn.conversationId, started.turn.id, actionContext);
     await settle(generated.outputs);
     assert.equal(successes, 8);
   });

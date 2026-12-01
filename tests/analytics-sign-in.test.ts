@@ -44,7 +44,7 @@ function fixture(t: TestContext, options: { pending?: boolean; denied?: boolean;
     return response;
   } });
   const load = createSourceLoader({
-    "./advertising-consent": { ADVERTISING_EVENT: "fixture:account", advertisingAccountScope: () => scope, configureAdvertisingDefault() {}, hasAdvertisingConsent: () => false, revokeAdvertising() {} },
+    "./advertising-consent": { anonymousCampaignBasis: () => null, ADVERTISING_EVENT: "fixture:account", advertisingAccountScope: () => scope, configureAdvertisingDefault() {}, hasAdvertisingConsent: () => false, revokeAdvertising() {} },
     "next-auth/react": { signIn: async (provider: string, value: { callbackUrl: string }) => { assert.equal(provider, "google"); logins.push(value); sequence.push("oauth"); return loginTransport(); } },
   });
   const analytics = load<typeof import("../lib/analytics")>("lib/analytics.ts");

@@ -26,6 +26,7 @@ test("enhanced conversions: real API/queue/worker source with isolated storage a
     if (/^SELECT pg_advisory_xact_lock/.test(sql)) throw new Error("Prisma cannot deserialize void");
     return sql.includes("pg_advisory_xact_lock") ? [{ locked: 1 }] : [];
   }, user: { findUnique: async () => user },
+    signupCampaign: { deleteMany: async () => ({ count: 0 }) },
     analyticsContext: {
       findUnique: async ({ where }: any) => contexts.get(where.id) ?? null,
       upsert: async ({ where, create, update }: any) => { const row = contexts.has(where.id) ? { ...contexts.get(where.id), ...update } : create; contexts.set(where.id, row); return row; },

@@ -1,4 +1,5 @@
-import { getAccountAnalyticsContext, saveAnalyticsContext, serverMeasurementId } from "@/lib/analytics-server";
+import type { AnalyticsContext } from "@/lib/analytics-policy";
+import { saveActionContext } from "@/lib/analytics-server";
 import { Prisma, type ImageTemplateRun } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { withGenerationAccount, GenerationRequestError, MAX_ACTIVE_OUTPUTS, recoverGenerationObligations, type GenerationAccount } from "@/lib/generation-lifecycle";
@@ -83,7 +84,7 @@ export async function analyzeTemplateRun(account: GenerationAccount, id: string,
 }
 
 export type TemplateSettings = { count: number; resolution: string; aspectRatio: string; quotedCredits: number };
-export async function generateTemplateRun(account: GenerationAccount, id: string, revision: number, settings: TemplateSettings) {
+export async function generateTemplateRun(account: GenerationAccount, id: string, revision: number, settings: TemplateSettings, analyticsContext?: AnalyticsContext | null) {
   await recoverGenerationObligations(account);
   return withGenerationAccount(account, async (tx) => {
     const run = await tx.imageTemplateRun.findFirst({ where: { id, userId: account.id } });
@@ -123,10 +124,7 @@ export async function generateTemplateRun(account: GenerationAccount, id: string
           templateId: template.id, templateVersion: template.version, templateRunId: id, templateBrief: analysis.spec.summary, templateDirection: analysis.spec.variants[directionIndex].title,
           ...(input.parentGenerationId ? { parentGenerationId: input.parentGenerationId } : {}) },
       } });
-      if (serverMeasurementId()) {
-        const context = await getAccountAnalyticsContext(tx, account.id);
-        if (context) { const user = await tx.user.findUniqueOrThrow({ where: { id: account.id } }); await saveAnalyticsContext(tx, user, context, `generation:${generation.id}`); }
-      }
+      if (account.accountCreatedAt) await saveActionContext(tx, { id: account.id, createdAt: new Date(account.accountCreatedAt) }, analyticsContext, `generation:${generation.id}`);
       await syncGenerationMediaAssets({ generationId: generation.id, userId: account.id, tx,
         assets: assets.map((asset, position) => ({ media: { url: asset!.url, contentType: asset!.contentType ?? undefined, sizeBytes: asset!.sizeBytes ?? undefined }, role: "input", type: "image", position })) });
       outputs.push(generation);

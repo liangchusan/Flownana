@@ -20,7 +20,7 @@ import {
   type PlanKey,
   type PriceKey,
 } from "@/lib/plans";
-import { trackCheckout, syncAnalyticsContext } from "@/lib/analytics";
+import { trackCheckout, measurementHeaders } from "@/lib/analytics";
 import { PricingExposure } from "@/components/analytics/pricing-exposure";
 import { signInForCurrentEnvironment } from "@/lib/auth-sign-in";
 import { fetchBillingSummary } from "@/lib/billing-summary-client";
@@ -158,11 +158,11 @@ function ScopedPricingPlans({
 
     try {
       const operation = capture();
-      await syncAnalyticsContext(operation.headers);
+      const headers = await measurementHeaders(operation.headers, operation.signal);
       operation.assertCurrent();
       const response = await fetch("/api/stripe/checkout", {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...operation.headers },
+        headers: { "Content-Type": "application/json", ...headers },
         signal: operation.signal,
         body: JSON.stringify({ priceKey, returnTo: `${window.location.pathname}${window.location.search}` }),
       });
@@ -195,11 +195,11 @@ function ScopedPricingPlans({
 
     try {
       const operation = capture();
-      await syncAnalyticsContext(operation.headers);
+      const headers = await measurementHeaders(operation.headers, operation.signal);
       operation.assertCurrent();
       const response = await fetch("/api/stripe/change-plan", {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...operation.headers },
+        headers: { "Content-Type": "application/json", ...headers },
         signal: operation.signal,
         body: JSON.stringify({ priceKey, returnTo: `${window.location.pathname}${window.location.search}` }),
       });

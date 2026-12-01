@@ -1,3 +1,4 @@
+import { bindSignupCampaign, signupCampaignClaim } from "./signup-campaign-server";
 import { queueAnalyticsReport, serverMeasurementId } from "@/lib/analytics-server";
 import type { AnalyticsContext } from "@/lib/analytics-policy";
 import { prisma } from "@/lib/prisma";
@@ -30,6 +31,8 @@ async function createAppUser(params: AppUserInput, legacyProfile = false) {
     }, skipDuplicates: true });
     const user = await tx.user.findUniqueOrThrow({ where: { id: params.id }, select: accountSelect });
     if (created.count) {
+      const claim = signupCampaignClaim();
+      if (claim) await bindSignupCampaign(tx, user.id, claim);
       if (params.signupBonus) await awardSignupBonus(tx, user.id, params.signupBonus);
       if (serverMeasurementId()) await queueAnalyticsReport(tx, {
         userId: user.id, key: `${user.id}:${user.createdAt.toISOString()}`,

@@ -1,3 +1,5 @@
+import { actionContextFromRequest } from "@/lib/analytics-server";
+import { sameRequestOrigin } from "@/lib/request-origin";
 import { ZodError } from "zod";
 import { after, NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
@@ -36,7 +38,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const account = await accountFor(request);
-    if (request.headers.get("origin") && request.headers.get("origin") !== request.nextUrl.origin) throw new AgentError("Invalid request origin.", "invalid_request", 403);
+    if (request.headers.get("origin") && !sameRequestOrigin(request)) throw new AgentError("Invalid request origin.", "invalid_request", 403);
     const raw = await request.text();
     if (raw.length > 65000) throw new AgentError("The message is too large.");
     let data;
@@ -54,7 +56,7 @@ export async function POST(request: NextRequest) {
     if (typeof data.conversationId !== "string" || data.conversationId.length > 100) throw new AgentError("Invalid conversation.");
     if (data.action === "confirm") {
       if (typeof data.turnId !== "string") throw new AgentError("Invalid quote.");
-      const result = await confirmAgentQuote(account, data.conversationId, data.turnId);
+      const result = await confirmAgentQuote(account, data.conversationId, data.turnId, actionContextFromRequest(request));
       if (!result.replay) after(async () => { await Promise.allSettled(result.outputs.map(g => executeAgentOutput(account, g))); });
       return reply({ generationIds: result.generationIds, replay: result.replay });
     }

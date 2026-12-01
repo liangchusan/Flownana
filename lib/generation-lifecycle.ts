@@ -1,7 +1,8 @@
+import type { AnalyticsContext } from "@/lib/analytics-policy";
 import { Prisma, type Generation } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { del } from "@vercel/blob";
-import { getAccountAnalyticsContext, queueAnalyticsReport, saveAnalyticsContext, serverMeasurementId } from "@/lib/analytics-server";
+import { getAccountAnalyticsContext, queueAnalyticsReport, saveActionContext, serverMeasurementId } from "@/lib/analytics-server";
 import { prisma } from "@/lib/prisma";
 import { ACTIVE_GENERATION_STATUSES } from "@/lib/account-profile";
 import {
@@ -94,6 +95,7 @@ function generationConsumption(generation: Generation) {
 export async function reserveGeneration(params: {
   account: { id: string; accountCreatedAt: string };
   type: "image" | "video"; prompt: string; modelOptionId: string;
+  analyticsContext?: AnalyticsContext | null;
   creditsCost: number; parameters: Prisma.InputJsonObject; inputs: GenerationMediaAsset[];
 }): Promise<Generation> {
   return withGenerationAccount(params.account, async (tx) => {
@@ -122,10 +124,7 @@ export async function reserveGeneration(params: {
       inputUrls: params.inputs.map((input) => input.media.url), creditsCost: params.creditsCost,
       creditConsumption: consumed as Prisma.InputJsonValue,
     } });
-    if (serverMeasurementId()) {
-      const context = await getAccountAnalyticsContext(tx, params.account.id);
-      if (context) { const user = await tx.user.findUniqueOrThrow({ where: { id: params.account.id } }); await saveAnalyticsContext(tx, user, context, `generation:${generation.id}`); }
-    }
+    await saveActionContext(tx, { id: params.account.id, createdAt: new Date(params.account.accountCreatedAt) }, params.analyticsContext, `generation:${generation.id}`);
     await syncGenerationMediaAssets({ generationId: generation.id, userId: params.account.id, assets: params.inputs, tx });
     return generation;
   });

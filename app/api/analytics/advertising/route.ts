@@ -1,3 +1,5 @@
+import { withdrawSignupCampaign } from "@/lib/signup-campaign-server";
+import { requestSite, sameRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth-options";
@@ -5,11 +7,11 @@ import { prisma } from "@/lib/prisma";
 import { ACCOUNT_SCOPE_HEADER, getAccountScope } from "@/lib/account-scope";
 import { analyticsEnvironment, contextFromRequest, getAccountAnalyticsContext, serverMeasurementId } from "@/lib/analytics-server";
 import { adsConsentKey, adsWithdrawalReceipt, consentEmailProof, enhancedConversionsEnabled, newAdsConsent, readAdsConsent, readAdsWithdrawalReceipt } from "@/lib/enhanced-conversions";
-import { allowedAnalyticsHost } from "@/lib/analytics-policy";
+import { allowedAnalyticsHost, ANALYTICS_WITHDRAWAL_TRANSACTION_MS } from "@/lib/analytics-policy";
 import { analyticsCollectionPolicy } from "@/lib/analytics-collection-policy";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
-const sameOrigin = (request: Request) => request.headers.get("origin") === new URL(request.url).origin;
 async function scopedSession(request: Request) {
   const session = await getServerSession(authOptions);
   return session?.user?.id && request.headers.get(ACCOUNT_SCOPE_HEADER) === getAccountScope(session.user) ? session : null;
@@ -31,7 +33,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const requestedAt = Date.now();
   const id = serverMeasurementId();
-  if (!sameOrigin(request) || !enhancedConversionsEnabled() || !id || !allowedAnalyticsHost(id, new URL(request.url).hostname)) return reply({ error: "Unavailable" }, 403);
+  if (!sameRequestOrigin(request) || !enhancedConversionsEnabled() || !id || !allowedAnalyticsHost(id, requestSite(request)?.hostname ?? "")) return reply({ error: "Unavailable" }, 403);
   const session = await scopedSession(request);
   if (!session || !session.user.emailVerified) return reply({ error: "Sign in again to verify your email." }, 403);
   const body = await request.json().catch(() => null);
@@ -67,7 +69,7 @@ export async function POST(request: Request) {
   return saved ? reply({ granted: true, receipt: adsWithdrawalReceipt(session.user.id, session.user.accountCreatedAt, consent.token) }) : reply({ error: "Account changed" }, 409);
 }
 export async function DELETE(request: Request) {
-  if (!sameOrigin(request)) return reply({ error: "Forbidden" }, 403);
+  if (!sameRequestOrigin(request)) return reply({ error: "Forbidden" }, 403);
   const body = await request.json().catch(() => null);
   const receipt = readAdsWithdrawalReceipt(body?.receipt);
   const session = !receipt ? await scopedSession(request) : null;
@@ -83,10 +85,11 @@ export async function DELETE(request: Request) {
     if (!user || user.createdAt.toISOString() !== target.epoch) return;
     const grant = readAdsConsent(stored?.context);
     if (target.token && grant && grant.token !== target.token) return;
+    await withdrawSignupCampaign(tx, request, user.id);
     const withdrawn = { purpose: "advertising_measurement", revokedAt: Date.now() };
     await tx.analyticsContext.upsert({ where: { id: adsConsentKey(user.id) }, create: {
       id: adsConsentKey(user.id), userId: user.id, accountCreatedAt: user.createdAt, environment: analyticsEnvironment(), context: withdrawn,
     }, update: { context: withdrawn, accountCreatedAt: user.createdAt } });
-  });
+  }, { maxWait: 5_000, timeout: ANALYTICS_WITHDRAWAL_TRANSACTION_MS });
   return reply({ ok: true });
 }

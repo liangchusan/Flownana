@@ -1,6 +1,7 @@
-import { ANALYTICS_BLOCK_COOKIE, allowedAnalyticsHost, safePage, TEST_GA_ID, validContext, type AnalyticsContext, type CommerceEvent } from "./analytics-policy";
+import { ANALYTICS_SESSION_HEADER, ANALYTICS_BLOCK_COOKIE, ANALYTICS_WITHDRAWAL_TIMEOUT_MS, allowedAnalyticsHost, safePage, TEST_GA_ID, validContext, type AnalyticsContext, type CommerceEvent } from "./analytics-policy";
 import { analyticsCollectionBasis, type AnalyticsCollectionPolicy } from "./analytics-collection-policy";
-import { advertisingAccountScope, configureAdvertisingDefault, hasAdvertisingConsent, revokeAdvertising } from "./advertising-consent";
+import { rememberSignupCampaign } from "./signup-campaign-browser";
+import { anonymousCampaignBasis, advertisingAccountScope, configureAdvertisingDefault, hasAdvertisingConsent, revokeAdvertising } from "./advertising-consent";
 import { ACCOUNT_SCOPE_HEADER } from "./account-scope";
 export const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
 export const GA_ENABLED = process.env.NEXT_PUBLIC_GA_ENABLED === "true";
@@ -55,7 +56,7 @@ export function reconcileAnalyticsRevocation(): Promise<boolean> {
   revocationRequest = (async () => {
     try {
       const scope = advertisingAccountScope();
-      const response = await fetch("/api/analytics/context", { method: "DELETE", headers: scope ? { [ACCOUNT_SCOPE_HEADER]: scope } : {}, keepalive: true, signal: AbortSignal.timeout(5000) });
+      const response = await fetch("/api/analytics/context", { method: "DELETE", headers: scope ? { [ACCOUNT_SCOPE_HEADER]: scope } : {}, keepalive: true, signal: AbortSignal.timeout(ANALYTICS_WITHDRAWAL_TIMEOUT_MS) });
       if (!response.ok || version !== revocationVersion || (marker !== undefined && window.localStorage.getItem(REVOCATION_KEY) !== marker)) return false;
       // A failed storage update must keep collection blocked on subsequent loads.
       window.localStorage.removeItem(REVOCATION_KEY);
@@ -92,6 +93,18 @@ export function setAnalyticsConsent(granted: boolean) {
   window.gtag?.("consent", "update", { analytics_storage: allowed ? "granted" : "denied", ad_storage: ads, ad_user_data: ads, ad_personalization: "denied" });
   window.dispatchEvent(new Event("flownana:analytics-consent"));
   if (hasPendingRevocation()) void reconcileAnalyticsRevocation();
+}
+function signupCampaignPermission() {
+  if (!GA_ENABLED || !GA_MEASUREMENT_ID || typeof window === "undefined" ||
+      !allowedAnalyticsHost(GA_MEASUREMENT_ID, window.location.hostname) || !hasAnalyticsConsent() ||
+      (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl) return null;
+  const basis = anonymousCampaignBasis();
+  return basis ? { basis, country: basis === "regional_default" ? collectionPolicy?.country ?? null : null } : null;
+}
+export async function captureSignupCampaign() {
+  if (!signupCampaignPermission()) return false;
+  await rememberSignupCampaign(signupCampaignPermission);
+  return !!signupCampaignPermission();
 }
 export function canTrack() {
   return GA_ENABLED && !!GA_MEASUREMENT_ID && typeof window !== "undefined" &&
@@ -143,8 +156,8 @@ export async function captureAnalyticsContext(signal?: AbortSignal): Promise<Ana
 }
 
 export type AnalyticsSyncResult = "synced" | "context_unavailable" | "network_error" | "retryable_http" | "http_rejected" | "cancelled";
-export async function syncAnalyticsContextAttempt(headers: Record<string, string> = {}, signal?: AbortSignal): Promise<AnalyticsSyncResult> {
-  const context = await captureAnalyticsContext(signal);
+export async function syncAnalyticsContextAttempt(headers: Record<string, string> = {}, signal?: AbortSignal, captured?: AnalyticsContext): Promise<AnalyticsSyncResult> {
+  const context = captured ?? await captureAnalyticsContext(signal);
   if (signal?.aborted || !hasAnalyticsConsent()) return "cancelled";
   if (!context) return "context_unavailable";
   const request = new AbortController();
@@ -163,4 +176,24 @@ export async function syncAnalyticsContextAttempt(headers: Record<string, string
 }
 export async function syncAnalyticsContext(headers: Record<string, string> = {}) {
   return await syncAnalyticsContextAttempt(headers) === "synced";
+}
+
+
+// Synchronize only the session that actually initiated this operation. A failed capture
+// explicitly suppresses any older cookie without blocking generation or checkout.
+export async function measurementHeaders(headers: Record<string, string>, signal?: AbortSignal) {
+  let pair = "unavailable";
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, 1000);
+  try {
+    const context = await captureAnalyticsContext(controller.signal);
+    if (context && await syncAnalyticsContextAttempt(headers, controller.signal, context) === "synced") {
+      pair = `${context.clientId}/${context.sessionId}`;
+    }
+  } catch { /* Measurement is best effort. */ }
+  finally { clearTimeout(timer); signal?.removeEventListener("abort", abort); }
+  return { ...headers, [ANALYTICS_SESSION_HEADER]: pair };
 }

@@ -15,7 +15,7 @@ function fixture(t: TestContext, summary: unknown) {
   t.after(() => Reflect.deleteProperty(globalThis, "window"));
   const owner = createSourceLoader({})<typeof import("../lib/account-operation")>("lib/account-operation.ts").createAccountOperationOwner("fixture-a");
   const load = createSourceLoader({
-    "@/lib/analytics": { syncAnalyticsContext: async () => {}, trackCheckout: () => {} },
+    "@/lib/analytics": { measurementHeaders: async (headers: object) => headers, trackCheckout: () => {} },
     react: { ...React,
       useState: (initial: any) => { const slot = index++; if (!(slot in slots)) slots[slot] = typeof initial === "function" ? initial() : initial; return [slots[slot], (next: any) => { slots[slot] = typeof next === "function" ? next(slots[slot]) : next; }]; },
       useRef: (initial: any) => { const slot = index++; return slots[slot] ??= { current: initial }; },

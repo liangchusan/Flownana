@@ -1,4 +1,4 @@
-import { contextFromRequest } from "@/lib/analytics-server";
+import { actionContextFromRequest } from "@/lib/analytics-server";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth-options";
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
       kind: "purchase", priceKey: body.priceKey,
       baseUrl: process.env.NEXTAUTH_URL || new URL(request.url).origin,
       returnTo: body.returnTo,
-      analyticsContext: contextFromRequest(request),
+      analyticsContext: actionContextFromRequest(request),
     });
     return NextResponse.json(result);
   } catch (error) {

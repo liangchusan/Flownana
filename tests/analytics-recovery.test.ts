@@ -27,7 +27,8 @@ test("recovery drains more than one batch, respects budget and quarantines uncer
   const rows = Array.from({ length: 63 }, (_, i) => ({ id: `fixture_${i}`, userId: "fixture", name: "generation_completed", context, occurredAt: new Date(), status: "pending", nextAttemptAt: new Date(0), leaseUntil: null, params: {}, attempts: 0 }));
   let notifications = 0;
   const due = (r: typeof rows[number]) => ["pending", "retry"].includes(r.status) && r.nextAttemptAt <= new Date();
-  const db = { analyticsReport: {
+  const db = { $queryRaw: async () => [], $transaction: async <T>(run: (tx: unknown) => Promise<T>): Promise<T> => run(db), analyticsReport: {
+    findUnique: async (args: any) => rows.find(row => row.id === args.where.id),
     findMany: async (args: any) => rows.filter(due).slice(0, args.take),
     count: async () => rows.filter(due).length,
     updateMany: async (args: any) => {

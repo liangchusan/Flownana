@@ -1,3 +1,4 @@
+import { actionContextFromRequest } from "@/lib/analytics-server";
 import { after, NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth-options";
@@ -37,7 +38,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Template questions have moved to Agent. Start an Agent conversation to continue." }, { status: 410 });
     }
     if (data.action === "generate") {
-      const result = await generateTemplateRun(account, data.id, data.revision, data.settings);
+      const result = await generateTemplateRun(account, data.id, data.revision, data.settings, actionContextFromRequest(request));
       if (!result.replay) after(async () => { await Promise.allSettled(result.outputs.map((output) => executeTemplateOutput(account, output))); });
       return NextResponse.json({ run: publicTemplateRun(result.run), replay: result.replay, accountScope: getAccountScope(account) });
     }
