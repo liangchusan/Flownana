@@ -19,7 +19,7 @@
 - **全量任务诊断与本地只读导出**：`Generation` 新增 `errorCode`、`providerErrorCode`、`providerHttpStatus`、`rawError`（截断 2000 字符并脱敏 Bearer/API Key）；终端用户 API 不返回原始诊断字段。新增 `scripts/export-generations.mjs`（`npm run ops:generations`）。
 - **积分不足自动弹出 Pricing 与后台超时回收**：直接图片、直接视频及 Agent 确认报价（`/api/agent` 余额不足改为 HTTP 402）遇到 402 / `insufficient_credits` 时自动调用 `openPricing()`；新增 `lib/generation-recovery.ts` 与 `/api/cron/generations`（并集成到 `/api/cron/analytics`，保持 `vercel.json` 为 Vercel Hobby 2 条 Cron 上限），全局巡检并结算/超时退款卡死任务。
 - **本地验证**：`npx prisma generate`、`npx tsc --noEmit`（0 错误）、`npm run test`（535 项：516 通过 / 19 环境依赖跳过 / 0 失败）、`npm run lint`（0 错误 / 13 既有警告）、`npm run design:check`、`npm run build` 均已通过。
-- **剩余待办与风险**：1）历史 7 条 `seedance2mini_480_4` 卡死任务（状态 `generating`）因浏览器未登录 Vercel 尚未手动立即触发 `/api/cron/analytics`，将在下次每日定时 Cron（UTC 07:00 / 北京时间 15:00）自动回收结算，或在 Vercel Dashboard → Settings → Cron Jobs 手动点击一次 Run 立即回收；2）需在本地 `.env.local` 补齐 `KIE_API_KEY` 并在 Automations Dashboard 开启「Flownana 每日早间巡检」；3）需实测一次真实 Google OAuth 登录 + 生成 + 积分不足弹窗 + Stripe 真实购买，核对 GA4 实时归因（非 `(not set)` 且无 `accounts.google.com` 割裂）；4）下一步待用户确认后进入 Google Ads 广告系列调整。
+- **剩余待办与风险**：1）历史 7 条 `seedance2mini_480_4` 卡死任务已于 2026-12-09 全部按 `timeout` 结案为 `failed` 并原路退还对应积分（全库 `generating = 0`）；2）需在本地 `.env.local` 补齐 `KIE_API_KEY` 并在 Automations Dashboard 开启「Flownana 每日早间巡检」；3）需实测一次真实 Google OAuth 登录 + 生成 + 积分不足弹窗 + Stripe 真实购买，核对 GA4 实时归因（非 `(not set)` 且无 `accounts.google.com` 割裂）；4）下一步待用户确认后进入 Google Ads 广告系列调整。
 
 ## 注册来源与转化对账（2026-12-01，已上线）
 
