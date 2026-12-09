@@ -3,7 +3,6 @@ import { PublicCampaignLink as Link } from "@/components/analytics/public-campai
 import { useLocale, useTranslation } from "@/components/layout/locale-provider";
 import { PricingTrigger } from "@/components/pricing/pricing-trigger";
 import { Logo } from "@/components/ui/logo";
-import { PrivacySettingsTrigger } from "@/components/analytics/privacy-settings-trigger";
 
 export function Footer({ variant = "dark" }: { variant?: "dark" | "light" }) {
   const locale = useLocale();
@@ -71,7 +70,6 @@ export function Footer({ variant = "dark" }: { variant?: "dark" | "light" }) {
 
         <div className={`mt-8 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t pt-8 text-center text-sm ${light ? "border-border" : "border-white/10"}`}>
           <p>{t("Copyright ©")} {new Date().getFullYear()} {t("Flownana. All rights reserved.")}</p>
-          <PrivacySettingsTrigger className={`min-h-11 rounded-ui px-1 ${linkClassName}`} />
         </div>
       </div>
     </footer>

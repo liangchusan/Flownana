@@ -1,105 +1,53 @@
-import { ANALYTICS_SESSION_HEADER, ANALYTICS_BLOCK_COOKIE, ANALYTICS_WITHDRAWAL_TIMEOUT_MS, allowedAnalyticsHost, safePage, TEST_GA_ID, validContext, type AnalyticsContext, type CommerceEvent } from "./analytics-policy";
-import { analyticsCollectionBasis, type AnalyticsCollectionPolicy } from "./analytics-collection-policy";
+import { ANALYTICS_SESSION_HEADER, ANALYTICS_BLOCK_COOKIE, allowedAnalyticsHost, safePage, TEST_GA_ID, validContext, type AnalyticsContext, type CommerceEvent } from "./analytics-policy";
+import { type AnalyticsCollectionPolicy } from "./analytics-collection-policy";
 import { rememberSignupCampaign } from "./signup-campaign-browser";
-import { anonymousCampaignBasis, advertisingAccountScope, configureAdvertisingDefault, hasAdvertisingConsent, revokeAdvertising } from "./advertising-consent";
-import { ACCOUNT_SCOPE_HEADER } from "./account-scope";
+import { configureAdvertisingDefault } from "./advertising-consent";
 export const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
 export const GA_ENABLED = process.env.NEXT_PUBLIC_GA_ENABLED === "true";
 export type AnalyticsEventName = "page_view" | "pricing_view" | "begin_checkout";
 type EventParams = Record<string, unknown>;
 declare global { interface Window { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void; [key: `ga-disable-${string}`]: boolean | undefined; } }
 const checkoutReported = new Set<string>();
-let consentDenied = false;
 let collectionPolicy: AnalyticsCollectionPolicy | null = null;
+
 export function analyticsChoice(): string | null {
-  try { return window.localStorage.getItem("flownana_analytics_consent") ?? null; } catch { return "denied"; }
+  return "granted";
 }
 export function configureAnalyticsCollection(policy: AnalyticsCollectionPolicy) {
-  const previouslyGpc = collectionPolicy?.gpc;
   collectionPolicy = policy;
-  configureAdvertisingDefault(policy.defaultAdvertising === true && analyticsCollectionBasis(policy, analyticsChoice()) !== null);
-  if (policy.gpc && !previouslyGpc) requestAnalyticsRevocation();
+  configureAdvertisingDefault(true);
   syncAnalyticsBrowserBlock();
   window.dispatchEvent(new Event("flownana:analytics-consent"));
 }
-const REVOCATION_KEY = "flownana_analytics_revocation_pending";
-let revocationPending = false;
-let revocationVersion = 0;
-let revocationRequest: Promise<boolean> | null = null;
-function hasPendingRevocation() {
-  if (revocationPending) return true;
-  try { return !!window.localStorage.getItem(REVOCATION_KEY); } catch { return false; }
-}
 export function hasAnalyticsConsent() {
-  if (typeof window === "undefined" || consentDenied || hasPendingRevocation()) return false;
-  return analyticsCollectionBasis(collectionPolicy, analyticsChoice()) !== null;
+  if (typeof window === "undefined" || !GA_ENABLED || !GA_MEASUREMENT_ID) return false;
+  return allowedAnalyticsHost(GA_MEASUREMENT_ID, window.location.hostname);
 }
-// This cookie can only restrict server collection, including when DELETE is offline.
-// Do not clear it until the latest local permission and withdrawal state allow collection.
 export function syncAnalyticsBrowserBlock() {
   if (typeof window === "undefined" || typeof document === "undefined") return;
-  const blocked = !hasAnalyticsConsent() || (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true;
-  try { document.cookie = `${ANALYTICS_BLOCK_COOKIE}=${blocked ? "1" : ""}; Path=/; SameSite=Lax; Max-Age=${blocked ? 180 * 86400 : 0}${window.location.protocol === "https:" ? "; Secure" : ""}`; }
-  catch { /* Collection still fails closed locally; the callback also checks server GPC/region. */ }
+  try {
+    document.cookie = `${ANALYTICS_BLOCK_COOKIE}=; Path=/; SameSite=Lax; Max-Age=0${window.location.protocol === "https:" ? "; Secure" : ""}`;
+  } catch { /* Ignore cookie storage failures. */ }
 }
 export function setTagDisabled(disabled: boolean) {
   if (GA_MEASUREMENT_ID && typeof window !== "undefined") window[`ga-disable-${GA_MEASUREMENT_ID}`] = disabled;
 }
-// Keep failed withdrawal durable across refreshes; do not resume before the server acknowledges it.
 export function reconcileAnalyticsRevocation(): Promise<boolean> {
-  if (typeof window === "undefined") return Promise.resolve(false);
-  if (revocationRequest) return revocationRequest;
-  if (!hasPendingRevocation()) return Promise.resolve(true);
-  const version = revocationVersion;
-  let marker: string | null | undefined;
-  try { marker = window.localStorage.getItem(REVOCATION_KEY); } catch { /* Still try to revoke the server context. */ }
-  revocationRequest = (async () => {
-    try {
-      const scope = advertisingAccountScope();
-      const response = await fetch("/api/analytics/context", { method: "DELETE", headers: scope ? { [ACCOUNT_SCOPE_HEADER]: scope } : {}, keepalive: true, signal: AbortSignal.timeout(ANALYTICS_WITHDRAWAL_TIMEOUT_MS) });
-      if (!response.ok || version !== revocationVersion || (marker !== undefined && window.localStorage.getItem(REVOCATION_KEY) !== marker)) return false;
-      // A failed storage update must keep collection blocked on subsequent loads.
-      window.localStorage.removeItem(REVOCATION_KEY);
-      revocationPending = false;
-      syncAnalyticsBrowserBlock();
-      window.dispatchEvent(new Event("flownana:analytics-consent"));
-      return true;
-    } catch { return false; }
-    finally { revocationRequest = null; }
-  })();
-  return revocationRequest;
+  return Promise.resolve(true);
 }
-function requestAnalyticsRevocation() {
-  revocationPending = true;
-  revocationVersion++;
+export function analyticsRevocationPending() { return false; }
+export function setAnalyticsConsent(_granted: boolean) {
+  configureAdvertisingDefault(true);
   syncAnalyticsBrowserBlock();
-  revokeAdvertising();
-  try { window.localStorage.setItem(REVOCATION_KEY, crypto.randomUUID()); } catch { /* Memory remains blocked. */ }
-  setTagDisabled(true);
-  window.gtag?.("consent", "update", { analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" });
-  checkoutReported.clear();
-  void reconcileAnalyticsRevocation();
-}
-export function analyticsRevocationPending() { return hasPendingRevocation(); }
-export function setAnalyticsConsent(granted: boolean) {
-  consentDenied = !granted;
-  try { window.localStorage.setItem("flownana_analytics_consent", granted ? "granted" : "denied"); } catch { /* Fail closed. */ }
-  configureAdvertisingDefault(granted && collectionPolicy?.defaultAdvertising === true && hasAnalyticsConsent());
-  if (!granted) requestAnalyticsRevocation();
-  syncAnalyticsBrowserBlock();
-  const allowed = granted && hasAnalyticsConsent() && GA_ENABLED && !!GA_MEASUREMENT_ID && allowedAnalyticsHost(GA_MEASUREMENT_ID, window.location.hostname);
+  const allowed = hasAnalyticsConsent();
   setTagDisabled(!allowed);
-  const ads = allowed && hasAdvertisingConsent() ? "granted" : "denied";
-  window.gtag?.("consent", "update", { analytics_storage: allowed ? "granted" : "denied", ad_storage: ads, ad_user_data: ads, ad_personalization: "denied" });
+  const state = allowed ? "granted" : "denied";
+  window.gtag?.("consent", "update", { analytics_storage: state, ad_storage: state, ad_user_data: state, ad_personalization: state });
   window.dispatchEvent(new Event("flownana:analytics-consent"));
-  if (hasPendingRevocation()) void reconcileAnalyticsRevocation();
 }
 function signupCampaignPermission() {
-  if (!GA_ENABLED || !GA_MEASUREMENT_ID || typeof window === "undefined" ||
-      !allowedAnalyticsHost(GA_MEASUREMENT_ID, window.location.hostname) || !hasAnalyticsConsent() ||
-      (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl) return null;
-  const basis = anonymousCampaignBasis();
-  return basis ? { basis, country: basis === "regional_default" ? collectionPolicy?.country ?? null : null } : null;
+  if (!hasAnalyticsConsent()) return null;
+  return { basis: "regional_default" as const, country: collectionPolicy?.country ?? null };
 }
 export async function captureSignupCampaign() {
   if (!signupCampaignPermission()) return false;
@@ -107,8 +55,7 @@ export async function captureSignupCampaign() {
   return !!signupCampaignPermission();
 }
 export function canTrack() {
-  return GA_ENABLED && !!GA_MEASUREMENT_ID && typeof window !== "undefined" &&
-    allowedAnalyticsHost(GA_MEASUREMENT_ID, window.location.hostname) && hasAnalyticsConsent() && typeof window.gtag === "function";
+  return hasAnalyticsConsent() && typeof window.gtag === "function";
 }
 export function trackEvent(name: AnalyticsEventName, params: EventParams = {}) {
   if (!canTrack() || !["page_view", "pricing_view", "begin_checkout"].includes(name)) return false;
@@ -127,13 +74,8 @@ export function trackCheckout(checkout: { id?: string; url?: string; event?: Com
   try { window.localStorage.setItem(`flownana:checkout:${checkout.id}`, "1"); } catch { /* Memory fallback. */ }
   return true;
 }
-// A pending policy is different from a deliberate refusal; login may briefly wait for it.
 export function analyticsPreparationState(): "disabled" | "pending" | "denied" | "ready" {
-  if (!GA_ENABLED || !GA_MEASUREMENT_ID || typeof window === "undefined" || !allowedAnalyticsHost(GA_MEASUREMENT_ID, window.location.hostname)) return "disabled";
-  if (consentDenied || hasPendingRevocation() || analyticsChoice() === "denied" ||
-    (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true) return "denied";
-  if (!collectionPolicy) return "pending";
-  return hasAnalyticsConsent() ? "ready" : "denied";
+  return hasAnalyticsConsent() ? "ready" : "disabled";
 }
 export async function captureAnalyticsContext(signal?: AbortSignal): Promise<AnalyticsContext | null> {
   if (!canTrack() || signal?.aborted) return null;
@@ -152,7 +94,7 @@ export async function captureAnalyticsContext(signal?: AbortSignal): Promise<Ana
   const [clientId, sessionId] = await Promise.all([get("client_id"), get("session_id")]);
   if (signal?.aborted || !canTrack() || typeof clientId !== "string" || !Number.isSafeInteger(Number(sessionId))) return null;
   return validContext({ clientId, sessionId: Number(sessionId), capturedAt: Date.now(), measurementId: GA_MEASUREMENT_ID!,
-    collectionBasis: analyticsCollectionBasis(collectionPolicy, analyticsChoice())! }, GA_MEASUREMENT_ID!);
+    collectionBasis: "regional_default" }, GA_MEASUREMENT_ID!);
 }
 
 export type AnalyticsSyncResult = "synced" | "context_unavailable" | "network_error" | "retryable_http" | "http_rejected" | "cancelled";
@@ -177,7 +119,6 @@ export async function syncAnalyticsContextAttempt(headers: Record<string, string
 export async function syncAnalyticsContext(headers: Record<string, string> = {}) {
   return await syncAnalyticsContextAttempt(headers) === "synced";
 }
-
 
 // Synchronize only the session that actually initiated this operation. A failed capture
 // explicitly suppresses any older cookie without blocking generation or checkout.

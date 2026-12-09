@@ -27,7 +27,8 @@ export function readAdsConsent(value: unknown): Consent | null {
   return c?.purpose === "advertising_measurement" && [ADS_POLICY_VERSION, "2026-10-12-v1"].includes(c.version) &&
     typeof c.token === "string" && /^[0-9a-f-]{36}$/.test(c.token) && Number.isSafeInteger(c.grantedAt) && c.grantedAt > 0 &&
     c.grantedAt <= Date.now() && c.storage === true && c.userData === true && /^[a-f0-9]{64}$/.test(c.emailProof) &&
-    (c.basis === undefined || c.basis === "explicit" || (c.basis === "regional_default" && ["US", "TW"].includes(c.country || "") &&
+    (c.basis === undefined || c.basis === "explicit" || (c.basis === "regional_default" &&
+      (c.country === undefined || /^[A-Z]{2}$/.test(c.country)) &&
       Number.isSafeInteger(c.expiresAt) && c.expiresAt! > Date.now() && c.expiresAt! > c.grantedAt))
       ? { ...c, basis: c.basis || "explicit" } : null;
 }
@@ -62,7 +63,7 @@ export async function purchaseAdsEvidence(tx: Prisma.TransactionClient, userId: 
     tx.user.findUnique({ where: { id: userId }, select: { createdAt: true } }),
   ]);
   const consent = readAdsConsent(stored?.context);
-  return user && stored && consent && (consent.basis === "explicit" || (country === consent.country && ["US", "TW"].includes(country || ""))) &&
+  return user && stored && consent && (consent.basis === "explicit" || consent.country === undefined || country === consent.country) &&
     user.createdAt.getTime() === stored.accountCreatedAt.getTime() && consent.grantedAt <= occurredAt.getTime()
     ? { token: consent.token, epoch: stored.accountCreatedAt.toISOString() } : null;
 }

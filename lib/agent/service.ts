@@ -11,13 +11,14 @@ import { syncGenerationMediaAssets, enforceInputMediaSize } from "@/lib/media-as
 import { isOwnedBlobUrl } from "@/lib/account-profile";
 import { IMAGE_MODEL_OPTION_MAP, type ImageModelOptionId } from "@/lib/generation-pricing";
 import { getImageTemplate } from "@/lib/image-templates/catalog";
+import { readVideoEntitlement } from "@/lib/video-entitlements";
 import { AgentError, buildQuote, messageSchema, proposalSchema, quoteFeedback, usageDay, quotaLimit, resetTime, validateInputMetadata, type AgentInput, type AgentQuote } from "./contract";
 
 const json = (value: unknown) => value as Prisma.InputJsonValue;
 const LEASE = 100_000;
 export async function accountEntitlements(tx: Prisma.TransactionClient, userId: string) {
-  const sub = await tx.subscription.findFirst({ where: { userId, status: "active", currentPeriodEnd: { gt: new Date() } }, orderBy: { currentPeriodEnd: "desc" } });
-  return { limit: quotaLimit(!!sub), maxVideoResolution: sub && ["pro", "max"].includes(sub.planType) ? "1080P" : "720P" };
+  const rights = await readVideoEntitlement(tx, userId);
+  return { limit: quotaLimit(rights.paid), maxVideoResolution: rights.maxVideoResolution };
 }
 async function quota(tx: Prisma.TransactionClient, userId: string) {
   const day = usageDay(), rights = await accountEntitlements(tx, userId);

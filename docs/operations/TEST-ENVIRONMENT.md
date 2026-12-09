@@ -2,8 +2,16 @@
 
 2026-10-05 已部署；本文件只记录资源身份和操作边界，不包含凭据。
 
-2026-11-04 只读回查：测试项目当前为 INACTIVE，本轮未恢复；下表与既有验收均为
-历史资源快照。全量发布前的数据库测试使用本机临时独立 PostgreSQL，未使用正式库。
+2026-11-29 旧固定测试站已下线。Supabase 测试项目、Vercel 别名、对应 Preview
+部署和 11 项旧站 Preview 专用变量已移除，旧 Stripe Sandbox webhook 已停用。
+旧测试回调 `https://flownana-test.vercel.app/api/auth/callback/google` 已从共享 Google OAuth
+客户端移除，重新打开设置已核实。Google 授权端点持续接受两个正式域名和 localhost 的回调，
+旧地址在保存后的短时复测中尚未一致拒绝。正式站匿名冒烟已复核。
+下表与既有验收均为历史记录。
+本地数据库测试使用本机临时独立 PostgreSQL。
+
+2026-12-06 用户将 GA4 测试媒体资源 `Flownana Test`（`557281646`）移入回收站。
+已回读 Vercel Production，正式 GA4 使用独立的衡量 ID `G-2PTWF8DJE2`。
 
 | 项目 | 测试资源 |
 | --- | --- |

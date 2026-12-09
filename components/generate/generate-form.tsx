@@ -28,6 +28,7 @@ import { getImageAspectRatios, getImagePromptMinLength, IMAGE_PROMPT_MAX_LENGTH 
 import { getGenerationErrorDisplay } from "@/lib/generation-errors";
 import { GENERATION_STATUS_UNAVAILABLE, isConfirmedGenerationFailure } from "@/lib/generation-request-state";
 import { useToast } from "@/components/blocks/app-toast-provider";
+import { usePricingModal } from "@/components/pricing/pricing-modal-provider";
 import type { GenerationParameters } from "@/lib/creation-history";
 import {
   getImageInputCapabilities,
@@ -114,6 +115,7 @@ export function GenerateForm({
   const { status } = useSession();
   const { accountScope, capture } = useAccountOperation();
   const { showToast } = useToast();
+  const { openPricing } = usePricingModal();
   const [settingsAdjustment, setSettingsAdjustment] = useState<{ setting: "ratio" | "resolution"; value: string } | null>(null);
   const settingsNotice = settingsAdjustment ? t(settingsAdjustment.setting === "ratio"
     ? "Aspect ratio changed to {value} to match this model."
@@ -306,6 +308,7 @@ export function GenerateForm({
     updatePrompt("");
     updateImages([]);
 
+    let pricingOpened = false;
     const generateOne = async (outputIndex: number) => {
       try {
         const operation = (captureGeneration || capture)();
@@ -361,8 +364,9 @@ export function GenerateForm({
           error.response?.data || error,
           { mediaType: "image", status: error.response?.status }
         );
-        if (error.response?.status === 402) {
-
+        if ((error.response?.status === 402 || errorDisplay.code === "insufficient_credits") && !pricingOpened) {
+          pricingOpened = true;
+          openPricing();
         }
 
         onGenerationFailure?.({

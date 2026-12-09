@@ -5,11 +5,14 @@ import { del } from "@vercel/blob";
 import { getAccountAnalyticsContext, queueAnalyticsReport, saveActionContext, serverMeasurementId } from "@/lib/analytics-server";
 import { prisma } from "@/lib/prisma";
 import { ACTIVE_GENERATION_STATUSES } from "@/lib/account-profile";
+import { AVAILABLE_VIDEO_MODEL_IDS, VIDEO_MODEL_OPTION_MAP } from "@/lib/generation-pricing";
+import { isVideoResolutionAllowed, readVideoEntitlement } from "@/lib/video-entitlements";
 import {
   consumeCreditsFIFOWithClient, readCreditConsumptionSnapshot, refundConsumedCreditsWithClient,
 } from "@/lib/credit-consumption";
 import { syncGenerationMediaAssets, type GenerationMediaAsset } from "@/lib/media-assets";
 import {
+  extractGenerationFailureDiagnostics,
   getGenerationErrorDisplay, withGenerationCreditOutcome, type GenerationErrorCode,
 } from "@/lib/generation-errors";
 
@@ -99,6 +102,12 @@ export async function reserveGeneration(params: {
   creditsCost: number; parameters: Prisma.InputJsonObject; inputs: GenerationMediaAsset[];
 }): Promise<Generation> {
   return withGenerationAccount(params.account, async (tx) => {
+    if (params.type === "video") {
+      const option = Object.hasOwn(VIDEO_MODEL_OPTION_MAP, params.modelOptionId) ? VIDEO_MODEL_OPTION_MAP[params.modelOptionId] : null;
+      if (!option || !AVAILABLE_VIDEO_MODEL_IDS.has(option.id)) throw new GenerationRequestError("invalid_parameters");
+      const rights = await readVideoEntitlement(tx, params.account.id);
+      if (!isVideoResolutionAllowed(option.resolution, rights.maxVideoResolution)) throw new GenerationRequestError("resolution_not_allowed");
+    }
     const active = await tx.generation.count({ where: {
       userId: params.account.id, type: { in: ["image", "video"] },
       status: { in: [...ACTIVE_GENERATION_STATUSES] },
@@ -257,14 +266,21 @@ export async function completeGeneration(params: {
     await syncGenerationMediaAssets({ generationId: current.id, userId: current.userId, assets: [params.output], tx });
     const { outputStorage: _lease, ...saved } = generationParameters(current.parameters);
     const generation = await tx.generation.update({ where: { id: current.id }, data: {
-      status: "success", urls: [params.output.media.url], error: null, creditConsumption: Prisma.JsonNull,
+      status: "success", urls: [params.output.media.url], error: null,
+      errorCode: null, providerErrorCode: null, providerHttpStatus: null, rawError: null,
+      creditConsumption: Prisma.JsonNull,
       parameters: { ...saved,
         processingDurationMs: Math.max(0, Date.now() - current.createdAt.getTime()) },
     } });
-    if (serverMeasurementId()) await queueAnalyticsReport(tx, {
-      userId: current.userId, key: current.id, name: "generation_completed",
-      params: { media_type: current.type }, context: await getAccountAnalyticsContext(tx, current.userId, `generation:${current.id}`),
-    });
+    if (serverMeasurementId()) {
+      const generationContext =
+        (await getAccountAnalyticsContext(tx, current.userId, `generation:${current.id}`)) ??
+        (await getAccountAnalyticsContext(tx, current.userId, "account"));
+      await queueAnalyticsReport(tx, {
+        userId: current.userId, key: current.id, name: "generation_completed",
+        params: { media_type: current.type }, context: generationContext,
+      });
+    }
     return { generation, accepted: true };
   });
 }
@@ -296,12 +312,22 @@ export async function failGeneration(params: {
       }
     }
     const refundPending = !refund && obligationExists;
-    const display = withGenerationCreditOutcome(
-      getGenerationErrorDisplay(params.error, { mediaType: current.type === "video" ? "video" : "image", source: params.source }),
-      { creditsConsumed: obligationExists || creditsRefunded, creditsRefunded, refundPending }
-    );
+    const display = getGenerationErrorDisplay(params.error, {
+      mediaType: current.type === "video" ? "video" : "image",
+      source: params.source,
+    });
+    const diagnostics = extractGenerationFailureDiagnostics(params.error, display);
+    const formattedDisplay = withGenerationCreditOutcome(display, {
+      creditsConsumed: obligationExists || creditsRefunded,
+      creditsRefunded,
+      refundPending,
+    });
     const generation = await tx.generation.update({ where: { id: current.id }, data: {
-      status: "failed", error: display.message,
+      status: "failed", error: formattedDisplay.message,
+      errorCode: current.errorCode ?? diagnostics.errorCode,
+      providerErrorCode: current.providerErrorCode ?? diagnostics.providerErrorCode,
+      providerHttpStatus: current.providerHttpStatus ?? diagnostics.providerHttpStatus,
+      rawError: current.rawError ?? diagnostics.rawError,
       ...(refund ? { creditConsumption: Prisma.JsonNull } : {}),
       parameters: { ...saved, processingDurationMs: Math.max(0, Date.now() - current.createdAt.getTime()),
         creditOutcome: refundPending ? "pending" : creditsRefunded ? "refunded" : "not_charged" },

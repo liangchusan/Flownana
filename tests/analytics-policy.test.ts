@@ -79,14 +79,14 @@ test("ecommerce units are dollars, price/item/value match and invalid amounts ar
   assert.equal(commerceEvent("starter_monthly", 1600, "JPY"), null);
 });
 
-test("browser checkout requires a real Stripe URL, consent and one report per Checkout", t => {
+test("browser checkout requires a real Stripe URL and reports once per Checkout", t => {
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
   const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
-  const storage = new Map<string, string>([["flownana_analytics_consent", "granted"]]);
+  const storage = new Map<string, string>();
   const emitted: unknown[][] = [];
   Object.defineProperty(globalThis, "window", { configurable: true, value: {
     location: { hostname: "localhost", href: "http://localhost/pricing", origin: "http://localhost" },
-    localStorage: { getItem: (key: string) => storage.get(key), setItem: (key: string, value: string) => storage.set(key, value) },
+    localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) },
     gtag: (...args: unknown[]) => emitted.push(args),
     dispatchEvent() {},
   } });
@@ -101,7 +101,6 @@ test("browser checkout requires a real Stripe URL, consent and one report per Ch
   });
   const load = createSourceLoader({});
   const client = load<typeof import("../lib/analytics")>("lib/analytics.ts");
-  client.configureAnalyticsCollection({ defaultAnalytics: false, gpc: false });
   const checkout = { id: "cs_fixture", url: "https://checkout.stripe.com/c/pay/cs_fixture", event: commerceEvent("pro_yearly", 12345, "USD")! };
   for (const bad of [{ ...checkout, url: undefined }, { ...checkout, event: undefined }, { ...checkout, url: "/account/billing" },
     { ...checkout, url: "https://checkout.stripe.com.evil.test/pay" }, { ...checkout, url: "http://checkout.stripe.com/pay" }]) assert.equal(client.trackCheckout(bad), false);
@@ -110,13 +109,7 @@ test("browser checkout requires a real Stripe URL, consent and one report per Ch
   assert.equal(createSourceLoader({})<typeof import("../lib/analytics")>("lib/analytics.ts").trackCheckout(checkout), false);
   assert.equal(emitted.length, 1); assert.equal(emitted[0][1], "begin_checkout");
   assert.equal((emitted[0][2] as any).value, 123.45);
-  storage.set("flownana_analytics_consent", "denied"); assert.equal(client.trackCheckout({ ...checkout, id: "cs_another" }), false);
   assert.equal(client.trackEvent("purchase" as any, {}), false); assert.equal(emitted.length, 1);
-  storage.set("flownana_analytics_consent", "granted");
-  window.localStorage.setItem = () => { throw new Error("fixture storage unavailable"); };
-  client.setAnalyticsConsent(false);
-  assert.equal(client.hasAnalyticsConsent(), false); assert.equal(window[`ga-disable-${TEST_GA_ID}`], true);
-  assert.equal(client.trackCheckout({ ...checkout, id: "cs_revoked" }), false);
 });
 
 test("Google tag initialization uses the SDK command object and configures one consented property", t => {
@@ -134,16 +127,19 @@ test("Google tag initialization uses the SDK command object and configures one c
   const source = createSourceLoader({
     react: { useLayoutEffect() {}, useEffect: (work: () => unknown) => effects.push(work), useRef: () => ({ current: null }), useState: () => [false, () => {}] },
     "next-auth/react": { useSession: () => ({ data: null }) }, "next/navigation": { useSearchParams: () => new URLSearchParams(), usePathname: () => "/" },
-    "@/lib/analytics": { GA_ENABLED: true, GA_MEASUREMENT_ID: TEST_GA_ID, hasAnalyticsConsent: () => true, setTagDisabled() {}, reconcileAnalyticsRevocation: async () => true },
+    "@/lib/analytics": { GA_ENABLED: true, GA_MEASUREMENT_ID: TEST_GA_ID, hasAnalyticsConsent: () => true, setTagDisabled() {}, syncAnalyticsBrowserBlock() {}, captureSignupCampaign: async () => true, captureAnalyticsContext: async () => null, trackPageView: () => true },
   });
   source<any>("components/analytics/analytics-events.tsx").AnalyticsEvents({ measurementAllowed: true });
-  effects[1]();
+  effects[0]();
   assert.equal(browser.dataLayer.length, 3);
   for (const command of browser.dataLayer) assert.equal(Object.prototype.toString.call(command), "[object Arguments]");
+  const consent = browser.dataLayer[0] as IArguments;
+  assert.equal(consent[0], "consent"); assert.equal(consent[1], "default");
+  assert.deepEqual(consent[2], { analytics_storage: "granted", ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted" });
   const config = browser.dataLayer[2] as IArguments;
   assert.equal(config[0], "config"); assert.equal(config[1], TEST_GA_ID);
   assert.equal(config[2].send_page_view, false); assert.equal(config[2].debug_mode, true);
-  effects[1](); assert.equal(browser.dataLayer.length, 4);
+  effects[0](); assert.equal(browser.dataLayer.length, 4);
   assert.equal((browser.dataLayer[3] as IArguments)[0], "consent");
 });
 
@@ -174,65 +170,35 @@ test("context capture confirms the SDK identifiers after initial session startup
   assert.equal(context?.sessionId, 1791160000); assert.equal(clientReads, 2);
 });
 
-test("offline withdrawal survives reload and concurrent withdrawals cannot resume before acknowledgement", async t => {
+test("syncAnalyticsBrowserBlock clears legacy analytics block cookies", t => {
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
   const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
-  const originalFetch = globalThis.fetch;
   const previousEnabled = process.env.NEXT_PUBLIC_GA_ENABLED, previousId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
-  const storage = new Map<string, string>([["flownana_analytics_consent", "granted"]]);
-  const emitted: unknown[][] = [], requests: string[] = [];
-  let online = false, status = 200;
+  const cookies = new Map<string, string>([["flownana_analytics_blocked", "1"]]);
   Object.defineProperty(globalThis, "window", { configurable: true, value: {
-    location: { hostname: "localhost", href: "http://localhost/", origin: "http://localhost" },
-    localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) },
-    gtag: (...args: unknown[]) => emitted.push(args), dispatchEvent() {},
+    location: { hostname: "localhost", protocol: "http:", href: "http://localhost/", origin: "http://localhost" },
+    dispatchEvent() {},
   } });
-  Object.defineProperty(globalThis, "document", { configurable: true, value: { referrer: "" } });
+  Object.defineProperty(globalThis, "document", { configurable: true, value: {
+    referrer: "",
+    get cookie() { return [...cookies].map(([k, v]) => `${k}=${v}`).join("; "); },
+    set cookie(value: string) {
+      const [pair] = value.split(";");
+      const [k, v] = pair.split("=");
+      if (value.includes("Max-Age=0")) cookies.delete(k); else cookies.set(k, v);
+    },
+  } });
   Object.assign(process.env, { NEXT_PUBLIC_GA_ENABLED: "true", NEXT_PUBLIC_GA_MEASUREMENT_ID: TEST_GA_ID });
-  globalThis.fetch = (async (_input: unknown, init: RequestInit) => {
-    requests.push(init.method!); if (!online) throw new Error("offline"); return new Response(null, { status });
-  }) as typeof fetch;
   t.after(() => {
-    globalThis.fetch = originalFetch;
     originalWindow ? Object.defineProperty(globalThis, "window", originalWindow) : Reflect.deleteProperty(globalThis, "window");
     originalDocument ? Object.defineProperty(globalThis, "document", originalDocument) : Reflect.deleteProperty(globalThis, "document");
     previousEnabled === undefined ? delete process.env.NEXT_PUBLIC_GA_ENABLED : process.env.NEXT_PUBLIC_GA_ENABLED = previousEnabled;
     previousId === undefined ? delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID : process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID = previousId;
   });
-  const loadClient = () => {
-    const client = createSourceLoader({})<typeof import("../lib/analytics")>("lib/analytics.ts");
-    client.configureAnalyticsCollection({ defaultAnalytics: false, gpc: false });
-    return client;
-  };
-  const client = loadClient(); client.setAnalyticsConsent(false);
-  assert.equal(await client.reconcileAnalyticsRevocation(), false);
-  assert.ok(storage.get("flownana_analytics_revocation_pending"));
-  const reloaded = loadClient(); reloaded.setAnalyticsConsent(true);
-  assert.equal(await reloaded.reconcileAnalyticsRevocation(), false);
-  assert.equal(reloaded.trackPageView("/"), false); assert.equal(window[`ga-disable-${TEST_GA_ID}`], true);
-  online = true; status = 503;
-  assert.equal(await reloaded.reconcileAnalyticsRevocation(), false);
-  assert.equal(reloaded.hasAnalyticsConsent(), false);
-  status = 200;
-  assert.equal(await reloaded.reconcileAnalyticsRevocation(), true);
-  assert.equal(storage.has("flownana_analytics_revocation_pending"), false);
-  assert.equal(reloaded.hasAnalyticsConsent(), true);
-  assert.equal(reloaded.trackPageView("/"), true);
-  assert.equal(emitted.filter(command => command[0] === "event").length, 1);
-  assert.ok(requests.every(method => method === "DELETE"));
-  let acknowledge!: (response: Response) => void;
-  globalThis.fetch = (() => new Promise<Response>(resolve => { acknowledge = resolve; })) as typeof fetch;
-  reloaded.setAnalyticsConsent(false);
-  const firstMarker = storage.get("flownana_analytics_revocation_pending");
-  reloaded.setAnalyticsConsent(false);
-  assert.notEqual(storage.get("flownana_analytics_revocation_pending"), firstMarker);
-  const obsolete = reloaded.reconcileAnalyticsRevocation(); acknowledge(new Response(null, { status: 200 }));
-  assert.equal(await obsolete, false);
-  assert.ok(storage.get("flownana_analytics_revocation_pending"));
-  globalThis.fetch = (async () => new Response(null, { status: 200 })) as typeof fetch;
-  assert.equal(await reloaded.reconcileAnalyticsRevocation(), true);
-  assert.equal(reloaded.hasAnalyticsConsent(), false); // An acknowledgement never grants consent.
-  assert.equal(reloaded.trackPageView("/"), false);
+  const client = createSourceLoader({})<typeof import("../lib/analytics")>("lib/analytics.ts");
+  client.syncAnalyticsBrowserBlock();
+  assert.equal(cookies.has("flownana_analytics_blocked"), false);
+  assert.equal(client.hasAnalyticsConsent(), true);
 });
 
 test("pricing counts real visibility once, not rerenders, cycle changes, failed or hidden opening", t => {

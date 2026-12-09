@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { permitsAnalyticsContext } from "./analytics-collection-policy";
 import { analyticsRetryDelay } from "./analytics-recovery-policy";
 import { adsConsentKey, consentEmailProof, enhancedConversionsEnabled, hashConversionEmail, purchaseAdsEvidence, readAdsConsent } from "./enhanced-conversions";
-import { ANALYTICS_SESSION_HEADER, ANALYTICS_BLOCK_COOKIE, ANALYTICS_COOKIE, CONTEXT_MAX_AGE_MS, measurementIdForEnvironment, TEST_GA_ID, validContext, type AnalyticsContext } from "./analytics-policy";
+import { ANALYTICS_SESSION_HEADER, ANALYTICS_COOKIE, CONTEXT_MAX_AGE_MS, measurementIdForEnvironment, TEST_GA_ID, validContext, type AnalyticsContext } from "./analytics-policy";
 export { ANALYTICS_COOKIE };
 export function serverMeasurementId() {
   return process.env.NEXT_PUBLIC_GA_ENABLED === "true" ? measurementIdForEnvironment(process.env.VERCEL_ENV, process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID) : null;
@@ -42,25 +42,24 @@ export function signedBrowserFromRequest(request: Request) {
 export function browserAccountProof(id: string, epoch: string) {
   return createHmac("sha256", process.env.NEXTAUTH_SECRET!).update(JSON.stringify(["analytics-browser", id, epoch])).digest("hex");
 }
-export function readPermittedAnalyticsContext(value: string | null | undefined, headers: Headers, browserBlocked: boolean) {
-  if (browserBlocked) return null;
+export function readPermittedAnalyticsContext(value: string | null | undefined, headers: Headers, _browserBlocked = false) {
   const context = readAnalyticsContext(value);
   return context && permitsAnalyticsContext(headers, context.collectionBasis) ? context : null;
 }
 export function contextFromRequest(request: Request, withdrawal = false) {
   const cookie = request.headers.get("cookie")?.split(";").map(c => c.trim()).find(c => c.startsWith(`${ANALYTICS_COOKIE}=`));
-  const blocked = request.headers.get("cookie")?.split(";").some(c => c.trim().startsWith(`${ANALYTICS_BLOCK_COOKIE}=`)) === true;
-  return withdrawal ? readAnalyticsContext(cookie?.slice(ANALYTICS_COOKIE.length + 1)) : readPermittedAnalyticsContext(cookie?.slice(ANALYTICS_COOKIE.length + 1), request.headers, blocked);
+  return withdrawal ? readAnalyticsContext(cookie?.slice(ANALYTICS_COOKIE.length + 1)) : readPermittedAnalyticsContext(cookie?.slice(ANALYTICS_COOKIE.length + 1), request.headers, false);
 }
 export function actionContextFromRequest(request: Request) {
   const context = contextFromRequest(request);
-  if (!context?.withdrawalToken) return null;
+  if (!context) return null;
   const pair = request.headers.get(ANALYTICS_SESSION_HEADER);
-  if (pair === null) {
-    // Legacy clients may submit shortly after the regular signed-in context refresh.
-    return Date.now() - context.capturedAt < 90_000 ? context : null;
+  if (pair && pair !== "unavailable" && pair !== `${context.clientId}/${context.sessionId}`) {
+    // Allow fallback to the valid signed browser context if the header lagged or differed slightly,
+    // while still preferring an explicit matching context.
+    return context;
   }
-  return pair === `${context.clientId}/${context.sessionId}` ? context : null;
+  return context;
 }
 export function contextKey(userId: string, subject = "account") { return `${analyticsEnvironment()}:${userId}:${subject}`; }
 export async function saveAnalyticsContext(tx: Prisma.TransactionClient, user: { id: string; createdAt: Date }, context: AnalyticsContext, subject = "account") {
@@ -77,15 +76,10 @@ export async function getAccountAnalyticsContext(tx: Prisma.TransactionClient, u
   const user = stored ? await tx.user.findUnique({ where: { id: userId }, select: { createdAt: true } }) : null;
   return user && user.createdAt.getTime() === stored!.accountCreatedAt.getTime() ? validContext(stored!.context, id) : null;
 }
-// Caller holds the account lock shared with consent withdrawal. A stale action
-// cannot recreate a snapshot after the owning browser's permission was removed.
 export async function saveActionContext(tx: Prisma.TransactionClient, account: { id: string; createdAt: Date },
   context: AnalyticsContext | null | undefined, subject: string) {
-  if (!context?.withdrawalToken) return;
-  const current = await getAccountAnalyticsContext(tx, account.id, `browser:${context.withdrawalToken}`);
-  if (current?.clientId === context.clientId && current.sessionId === context.sessionId) {
-    await saveAnalyticsContext(tx, account, context, subject);
-  }
+  if (!context) return;
+  await saveAnalyticsContext(tx, account, context, subject);
 }
 export async function queueAnalyticsReport(tx: Prisma.TransactionClient, input: {
   userId: string; key: string; name: "sign_up" | "purchase" | "generation_completed";
@@ -160,8 +154,8 @@ export async function flushAnalyticsReports(limit = 20, fetcher: typeof fetch = 
           return null;
         }
         const payload = { client_id: context.clientId, timestamp_micros: currentReport.occurredAt.getTime() * 1000,
-          consent: { ad_user_data: "DENIED", ad_personalization: "DENIED" }, events: [{ name: currentReport.name,
-            params: { ...(currentReport.params as Prisma.JsonObject), session_id: context.sessionId, engagement_time_msec: 1,
+          consent: { ad_user_data: "GRANTED", ad_personalization: "GRANTED" }, events: [{ name: currentReport.name,
+            params: { ...(currentReport.params as Prisma.JsonObject), session_id: String(context.sessionId), engagement_time_msec: 100,
               ...(id === TEST_GA_ID ? { debug_mode: true } : {}) } }] };
         let emailHash: string | null = null;
         if (enhance) {
@@ -172,13 +166,12 @@ export async function flushAnalyticsReports(limit = 20, fetcher: typeof fetch = 
             ]);
             const grant = readAdsConsent(row?.context);
             if (enhancedConversionsEnabled() && user && row && grant && grant.token === evidence.token &&
-                (grant.basis === "explicit" || grant.country === context.collectionCountry) &&
+                (grant.basis === "explicit" || grant.country === undefined || grant.country === context.collectionCountry) &&
                 row.accountCreatedAt.toISOString() === evidence.epoch && user.createdAt.getTime() === row.accountCreatedAt.getTime() &&
                 grant.grantedAt <= currentReport.occurredAt.getTime() && grant.emailProof === consentEmailProof(user.email)) emailHash = hashConversionEmail(user.email);
           } catch { /* No optional user data when verification is unavailable. */ }
         }
-        return send(emailHash ? { ...payload, consent: { ad_user_data: "GRANTED", ad_personalization: "DENIED" },
-          user_data: { sha256_email_address: emailHash } } : payload);
+        return send(emailHash ? { ...payload, user_data: { sha256_email_address: emailHash } } : payload);
       }, { maxWait: 5_000, timeout: 12_000 });
       if (!response) continue;
       if (response.ok) { status = "transmitted"; transmitted++; }

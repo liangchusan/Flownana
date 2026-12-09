@@ -23,7 +23,7 @@ function failure(error: unknown) {
   if (error instanceof AgentError) return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
   if (error instanceof GenerationRequestError) return NextResponse.json({ error: error.message, code: error.errorCode }, { status: error.errorCode === "auth_required" ? 401 : 400 });
   const message = error instanceof Error ? error.message : "";
-  if (/insufficient/i.test(message)) return NextResponse.json({ error: "Not enough credits. Your quote is saved.", code: "insufficient_credits" }, { status: 400 });
+  if (/insufficient/i.test(message)) return NextResponse.json({ error: "Not enough credits. Your quote is saved.", code: "insufficient_credits" }, { status: 402 });
   return NextResponse.json({ error: "Agent is temporarily unavailable. Your input is preserved; please try again.", code: "unavailable" }, { status: 503 });
 }
 export async function GET(request: NextRequest) {

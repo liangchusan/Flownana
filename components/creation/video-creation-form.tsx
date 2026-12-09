@@ -1,7 +1,6 @@
 "use client";
 
 import { measurementHeaders } from "@/lib/analytics";
-
 import { useTranslation } from "@/components/layout/locale-provider";
 import { translateGenerationMessage } from "@/lib/locale-messages";
 
@@ -16,6 +15,8 @@ import { useSession } from "next-auth/react";
 import { useAccountOperation } from "@/lib/use-account-operation";
 import { isAccountOperationCancelled, type CaptureAccountOperation } from "@/lib/account-operation";
 import { uploadAccountMedia } from "@/lib/account-media-upload";
+import { fetchBillingSummary, getCachedBillingSummary, type ClientBillingSummary } from "@/lib/billing-summary-client";
+import { isVideoResolutionAllowed, maxVideoResolutionForSubscription } from "@/lib/video-entitlements";
 import {
   VIDEO_MODEL_OPTIONS,
   canonicalVideoModelName,
@@ -32,6 +33,7 @@ import {
 } from "@/lib/generation-pricing";
 import { getVideoPromptLimits, videoPromptIssue, videoInputMode, videoReferencePromptIssue } from "@/lib/video-model-capabilities";
 import { useToast } from "@/components/blocks/app-toast-provider";
+import { usePricingModal } from "@/components/pricing/pricing-modal-provider";
 import { getSignInLabel, signInForCurrentEnvironment } from "@/lib/auth-sign-in";
 import { getGenerationErrorDisplay } from "@/lib/generation-errors";
 import { GENERATION_STATUS_UNAVAILABLE, isConfirmedGenerationFailure, pollGenerationResult } from "@/lib/generation-request-state";
@@ -119,8 +121,34 @@ export function VideoCreationForm({
 }: VideoCreationFormProps) {
   const t = useTranslation();
   const { showToast } = useToast();
+  const { openPricing } = usePricingModal();
   const { data: session, status } = useSession();
-  const { capture } = useAccountOperation();
+  const { accountScope, capture } = useAccountOperation();
+  const [videoEntitlement, setVideoEntitlement] = useState<{ scope: string; subscription: ClientBillingSummary["subscription"] } | null>(() => {
+    const cached = getCachedBillingSummary(accountScope);
+    return accountScope && cached ? { scope: accountScope, subscription: cached.subscription } : null;
+  });
+  const [failedEntitlementScope, setFailedEntitlementScope] = useState<string | null>(null);
+  const entitlementReady = status === "unauthenticated" || (status === "authenticated" && !!accountScope && videoEntitlement?.scope === accountScope);
+  const maxVideoResolution = maxVideoResolutionForSubscription(videoEntitlement?.scope === accountScope ? videoEntitlement?.subscription : null);
+  const entitlementNotice = session && !entitlementReady ? failedEntitlementScope === accountScope
+    ? t("Video allowance could not be checked. Reconnect or reload to retry; your draft is saved.")
+    : t("Checking your video allowance…") : "";
+  useEffect(() => {
+    if (!accountScope) return;
+    let current = true;
+    const refresh = () => { void fetchBillingSummary(accountScope).then(summary => {
+      if (!current) return;
+      // A failed read is not proof of free-plan rights and must not rewrite a saved paid draft.
+      if (!summary) { setFailedEntitlementScope(accountScope); return; }
+      setFailedEntitlementScope(null);
+      setVideoEntitlement({ scope: accountScope, subscription: summary.subscription });
+    }); };
+    refresh();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    return () => { current = false; window.removeEventListener("focus", refresh); window.removeEventListener("online", refresh); };
+  }, [accountScope]);
   const defaultOption = VIDEO_MODEL_OPTIONS[0];
   const [settingsAdjustment, setSettingsAdjustment] = useState<{ resolution?: string; duration?: number; ratio?: string } | null>(null);
   const changes = settingsAdjustment ? [
@@ -128,7 +156,7 @@ export function VideoCreationForm({
     settingsAdjustment.duration && t("duration to {value}", { value: t("{count} seconds", { count: settingsAdjustment.duration }) }),
     settingsAdjustment.ratio && t("aspect ratio to {value}", { value: t(settingsAdjustment.ratio) }),
   ].filter(Boolean) : [];
-  const settingsNotice = changes.length ? t("Adjusted {changes} to match this model and its inputs.", { changes: changes.join(", ") }) : "";
+  const settingsNotice = changes.length ? t("Adjusted {changes} to match this model, its inputs and your plan.", { changes: changes.join(", ") }) : "";
   const [prompt, setPrompt] = useState(initialPrompt || "");
   const [uploadedImages, setUploadedImages] = useState<string[]>(
     initialImages || (initialImage ? [initialImage] : [])
@@ -184,9 +212,10 @@ export function VideoCreationForm({
         (o) =>
           getVideoModelName(o) === selectedModelName &&
           DEFAULT_VIDEO_RESOLUTIONS.includes(formatVideoResolution(o.resolution)) &&
+          (!entitlementReady || isVideoResolutionAllowed(o.resolution, maxVideoResolution)) &&
           !(o.family === "wan" && hasVideoInput && o.duration > 15)
       ),
-    [selectedModelName, hasVideoInput]
+    [selectedModelName, hasVideoInput, entitlementReady, maxVideoResolution]
   );
 
   const followsImage = videoFollowsInputRatio(selectedModelName, inputImageCount);
@@ -336,7 +365,7 @@ export function VideoCreationForm({
       await signInForCurrentEnvironment();
       return;
     }
-    if (unavailableModel || submissionBlocked || imagesOverLimit || creditsCost == null || promptInvalid) return;
+    if (!entitlementReady || unavailableModel || submissionBlocked || imagesOverLimit || creditsCost == null || promptInvalid) return;
     if (!prompt.trim()) {
       const display = getGenerationErrorDisplay(
         { errorCode: "prompt_required" },
@@ -460,8 +489,8 @@ export function VideoCreationForm({
         { mediaType: "video", status: error.response?.status }
       );
       const message = errorDisplay.message;
-      if (error.response?.status === 402) {
-
+      if (error.response?.status === 402 || errorDisplay.code === "insufficient_credits") {
+        openPricing();
       }
 
       onGenerationFailure?.({
@@ -487,7 +516,7 @@ export function VideoCreationForm({
   };
 
   // ── Trigger button shared class ──────────────────────────────────────────
-  const settingsControl = <GenerationSettings placement={menuPlacement} models={modelNameOptions.map(name => ({ id: name, label: name }))} model={selectedModelName} onModel={name => { setSelectedModelName(name); if (name === "Kling 4.0" && name !== selectedModelName) { setResolution("720P"); setDuration(5); setAspectRatio("Auto"); } }} ratios={aspectRatioOptions} ratio={aspectRatio} onRatio={v => setAspectRatio(v as VideoAspectRatio)} resolutions={resolutionOptions} resolution={resolution} onResolution={v => setResolution(v as VideoResolutionOption)} durations={durationOptions} duration={duration} onDuration={setDuration} followsImage={followsImage} notice={[referencePromptIssue && t(referencePromptIssue), selectedModelName === "Kling 4.0" ? t("Use @image_1 and @video_1 to refer to numbered attachments. Source video audio is not retained.") : "", unavailableModel ? t("{model} is no longer available. Choose an available model to recheck settings and price.", { model: selectedModelName }) : settingsNotice, hasVideoInput && creditsCost == null ? t("Check reference video durations to calculate the price.") : "", hasVideoInput && selectedModelName === "Wan 3.0 Video" ? t("With a reference video, output is limited to 15 seconds.") : ""].filter(Boolean).join(" ")} />;
+  const settingsControl = <GenerationSettings placement={menuPlacement} models={modelNameOptions.map(name => ({ id: name, label: name }))} model={selectedModelName} onModel={name => { setSelectedModelName(name); if (name === "Kling 4.0" && name !== selectedModelName) { setResolution("720P"); setDuration(5); setAspectRatio("Auto"); } }} ratios={aspectRatioOptions} ratio={aspectRatio} onRatio={v => setAspectRatio(v as VideoAspectRatio)} resolutions={resolutionOptions} resolution={resolution} onResolution={v => setResolution(v as VideoResolutionOption)} durations={durationOptions} duration={duration} onDuration={setDuration} followsImage={followsImage} notice={[entitlementNotice, referencePromptIssue && t(referencePromptIssue), selectedModelName === "Kling 4.0" ? t("Use @image_1 and @video_1 to refer to numbered attachments. Source video audio is not retained.") : "", unavailableModel ? t("{model} is no longer available. Choose an available model to recheck settings and price.", { model: selectedModelName }) : settingsNotice, hasVideoInput && creditsCost == null ? t("Check reference video durations to calculate the price.") : "", hasVideoInput && selectedModelName === "Wan 3.0 Video" ? t("With a reference video, output is limited to 15 seconds.") : ""].filter(Boolean).join(" ")} />;
 
   if (variant === "composer") {
     return (
@@ -504,7 +533,7 @@ export function VideoCreationForm({
         <div className="flex min-h-12 items-start gap-1 border-t border-border pt-2">
           {toolbarLeading}
           {settingsControl}
-          <Button type="button" onClick={handleGenerate} disabled={status === "loading" || (!!session && (generationLimitReached || promptInvalid || creditsCost == null || unavailableModel || !selectedOption || submissionBlocked || imagesOverLimit))} className="ml-auto h-10 gap-2 px-4">
+          <Button type="button" onClick={handleGenerate} disabled={status === "loading" || (!!session && (!entitlementReady || generationLimitReached || promptInvalid || creditsCost == null || unavailableModel || !selectedOption || submissionBlocked || imagesOverLimit))} className="ml-auto h-10 gap-2 px-4">
             <span>{t("{count} credits", { count: creditsCost ?? "—" })}</span><Send className="h-4 w-4" />
           </Button>
         </div>
@@ -562,7 +591,7 @@ export function VideoCreationForm({
           onClick={handleGenerate}
           disabled={
             status === "loading" ||
-            (!!session && (generationLimitReached || promptInvalid || creditsCost == null || unavailableModel || !selectedOption || imagesOverLimit))
+            (!!session && (!entitlementReady || generationLimitReached || promptInvalid || creditsCost == null || unavailableModel || !selectedOption || imagesOverLimit))
           }
           className="w-full rounded-xl border-0 bg-primary text-primary-foreground shadow-sm transition-all duration-300 hover:bg-primary/90 active:scale-[0.98] disabled:opacity-50"
           size="lg"

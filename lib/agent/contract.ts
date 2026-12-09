@@ -4,6 +4,7 @@ import { IMAGE_MODEL_OPTION_MAP, IMAGE_MODEL_OPTIONS, VIDEO_MODEL_OPTIONS, findA
 import { videoPromptIssue, videoReferencePromptIssue } from "../video-model-capabilities.ts";
 import { getImageInputCapabilities, getVideoInputCapabilities } from "../generation-input-capabilities.ts";
 import { getImageAspectRatios, isSupportedImageInputType } from "../image-model-capabilities.ts";
+import { isVideoResolutionAllowed } from "../video-entitlements.ts";
 
 export class AgentError extends Error {
   code: string;
@@ -90,8 +91,7 @@ export function buildQuote(value: unknown, inputs: AgentInput[], context: {
   if (counts.image > caps.maxImages || counts.video > caps.maxVideos || counts.audio > caps.maxAudios || (caps.imageRequired && !counts.image) || (option.family === "wan" && counts.video > 0 && duration > 15)) throw new AgentError("The references do not fit this video model. Ask for compatible inputs.");
   const referenceError = referenceBatchIssue(caps, inputs);
   if (referenceError) throw new AgentError(referenceError);
-  const rank: Record<string, number> = { "480P": 0, "720P": 1, "1080P": 2, "2K": 3, "4K": 4 };
-  if (rank[resolution] > rank[context.maxVideoResolution ?? "720P"]) throw new AgentError("This resolution is above the account's video allowance. Ask the user to choose an allowed resolution.");
+  if (!isVideoResolutionAllowed(resolution, context.maxVideoResolution ?? "720P")) throw new AgentError("This resolution is above the account's video allowance. Ask the user to choose an allowed resolution.");
   if ((sound && !option.hasAudio) || (!sound && option.hasAudio && !option.audioConfigurable)) throw new AgentError("This model does not support the requested sound setting.");
   const followsImage = videoFollowsInputRatio(getVideoModelName(option), counts.image);
   const aspectRatio = p.aspectRatio ?? (followsImage ? "Auto" : "16:9");

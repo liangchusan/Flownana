@@ -38,7 +38,8 @@ export function readCampaignTouch(raw?: string, now = Date.now()): CampaignTouch
     if (!v || typeof v.campaignId !== "string" || !Object.hasOwn(SEARCH_CAMPAIGNS, v.campaignId) ||
       typeof v.nonce !== "string" || !/^[a-f0-9-]{36}$/.test(v.nonce) || !Number.isSafeInteger(v.at) ||
       v.at > now || now - v.at >= CAMPAIGN_TTL * 1000) return null;
-    if (v.basis !== "explicit" && !(v.basis === "regional_default" && ["US", "TW"].includes(v.country))) return null;
-    return { campaignId: v.campaignId, at: v.at, nonce: v.nonce, basis: v.basis, country: v.basis === "regional_default" ? v.country : null };
+    if (v.basis !== "explicit" && v.basis !== "regional_default") return null;
+    const country = typeof v.country === "string" && /^[A-Z]{2}$/.test(v.country) ? v.country : null;
+    return { campaignId: v.campaignId, at: v.at, nonce: v.nonce, basis: v.basis, country: v.basis === "regional_default" ? country : null };
   } catch { return null; }
 }

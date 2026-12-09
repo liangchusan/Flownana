@@ -189,9 +189,13 @@ model Generation {
   urls              String[]          @default([])
   inputUrls         String[]          @default([])
   prompt            String
-  taskId            String?           @unique
-  error             String?
-  modelOptionId     String?
+  taskId             String?           @unique
+  error              String?
+  errorCode          String?
+  providerErrorCode  String?
+  providerHttpStatus Int?
+  rawError           String?
+  modelOptionId      String?
   parameters        Json?
   creditsCost       Int?
   creditConsumption Json?

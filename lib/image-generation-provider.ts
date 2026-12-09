@@ -1,4 +1,5 @@
 import { getKieApiKey } from "@/lib/kie";
+import { isKieInsufficientBalanceError, scheduleKie402Alert } from "@/lib/kie-alerts";
 import { IMAGE_MODEL_OPTION_MAP, type ImageModelOptionId, type ImageResolutionKey } from "@/lib/generation-pricing";
 import { ProviderGenerationError } from "@/lib/generation-errors";
 import { buildKieImageRequest } from "@/lib/kie-image-request";
@@ -39,6 +40,14 @@ export async function createImageTask(params: {
   if (!res.ok) {
     const text = await res.text();
     console.error(`${modelOption.label} createTask returned error:`, text);
+    if (isKieInsufficientBalanceError({ status: res.status, message: text })) {
+      scheduleKie402Alert({
+        model: modelOption.label,
+        endpoint: "/api/v1/jobs/createTask",
+        httpStatus: res.status,
+        message: text,
+      });
+    }
     throw new ProviderGenerationError(text || res.statusText, res.status);
   }
 
@@ -50,8 +59,19 @@ export async function createImageTask(params: {
 
   if (json.code !== 200 || !json.data?.taskId) {
     console.error(`${modelOption.label} createTask response error:`, json);
+    if (isKieInsufficientBalanceError({ status: res.status, providerCode: json.code, message: json.msg })) {
+      scheduleKie402Alert({
+        model: modelOption.label,
+        endpoint: "/api/v1/jobs/createTask",
+        httpStatus: res.status,
+        providerCode: json.code,
+        message: json.msg,
+      });
+    }
     throw new ProviderGenerationError(
-      json.msg || "Failed to create generation task. Please try again later."
+      json.msg || "Failed to create generation task. Please try again later.",
+      res.status,
+      json.code
     );
   }
 
@@ -86,6 +106,14 @@ export async function pollImageResult(taskId: string, modelLabel: string, deadli
     if (!res.ok) {
       const text = await res.text();
       console.error(`${modelLabel} recordInfo returned error:`, text);
+      if (isKieInsufficientBalanceError({ status: res.status, message: text })) {
+        scheduleKie402Alert({
+          model: modelLabel,
+          endpoint: "/api/v1/jobs/recordInfo",
+          httpStatus: res.status,
+          message: text,
+        });
+      }
       throw new ProviderGenerationError(text || res.statusText, res.status);
     }
 
@@ -96,13 +124,25 @@ export async function pollImageResult(taskId: string, modelLabel: string, deadli
         state?: "waiting" | "success" | "fail";
         resultJson?: string | null;
         failMsg?: string | null;
+        failCode?: string | number | null;
       };
     };
 
     if (json.code !== 200 || !json.data) {
       console.error(`${modelLabel} recordInfo response error:`, json);
+      if (isKieInsufficientBalanceError({ status: res.status, providerCode: json.code, message: json.msg })) {
+        scheduleKie402Alert({
+          model: modelLabel,
+          endpoint: "/api/v1/jobs/recordInfo",
+          httpStatus: res.status,
+          providerCode: json.code,
+          message: json.msg,
+        });
+      }
       throw new ProviderGenerationError(
-        json.msg || "Failed to query task status. Please try again later."
+        json.msg || "Failed to query task status. Please try again later.",
+        res.status,
+        json.code
       );
     }
 
@@ -115,8 +155,18 @@ export async function pollImageResult(taskId: string, modelLabel: string, deadli
 
     if (state === "fail") {
       console.error(`${modelLabel} task failed:`, json.data.failMsg);
+      if (isKieInsufficientBalanceError({ providerCode: json.data.failCode, message: json.data.failMsg })) {
+        scheduleKie402Alert({
+          model: modelLabel,
+          endpoint: "/api/v1/jobs/recordInfo",
+          providerCode: json.data.failCode ?? undefined,
+          message: json.data.failMsg ?? undefined,
+        });
+      }
       throw new ProviderGenerationError(
-        json.data.failMsg || "Generation failed. Please try again later."
+        json.data.failMsg || "Generation failed. Please try again later.",
+        res.status,
+        json.data.failCode ?? undefined
       );
     }
 

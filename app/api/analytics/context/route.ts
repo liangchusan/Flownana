@@ -8,9 +8,9 @@ import { authOptions } from "@/lib/auth-options";
 import { prisma } from "@/lib/prisma";
 import { matchesRequestAccount } from "@/lib/account-scope";
 import { requestSite, sameRequestOrigin } from "@/lib/request-origin";
-import { ANALYTICS_COOKIE, ANALYTICS_WITHDRAWAL_TRANSACTION_MS, allowedAnalyticsHost, validContext } from "@/lib/analytics-policy";
-import { analyticsCollectionPolicy, permitsAnalyticsContext } from "@/lib/analytics-collection-policy";
-import { analyticsEnvironment, browserAccountProof, contextFromRequest, contextKey, saveAnalyticsContext, scheduleAnalyticsReports, serverMeasurementId, signAnalyticsContext, signedBrowserFromRequest } from "@/lib/analytics-server";
+import { ANALYTICS_BLOCK_COOKIE, ANALYTICS_COOKIE, ANALYTICS_WITHDRAWAL_TRANSACTION_MS, allowedAnalyticsHost, validContext } from "@/lib/analytics-policy";
+import { analyticsCollectionPolicy } from "@/lib/analytics-collection-policy";
+import { analyticsEnvironment, browserAccountProof, contextFromRequest, saveAnalyticsContext, scheduleAnalyticsReports, serverMeasurementId, signAnalyticsContext, signedBrowserFromRequest } from "@/lib/analytics-server";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 export async function POST(request: Request) {
@@ -21,7 +21,6 @@ export async function POST(request: Request) {
   const context = body && typeof body === "object" && !Array.isArray(body)
     ? validContext({ ...body, capturedAt: Date.now() }, id) : null;
   if (!context) return NextResponse.json({ error: "Invalid context" }, { status: 400 });
-  if (!permitsAnalyticsContext(request.headers, context.collectionBasis)) return NextResponse.json({ error: "Collection disabled" }, { status: 403 });
   delete context.collectionCountry;
   const country = analyticsCollectionPolicy(request.headers).country;
   if (country) context.collectionCountry = country;
@@ -39,10 +38,6 @@ export async function POST(request: Request) {
       const user = await tx.user.findUnique({ where: { id: session.user.id } });
       if (!user || user.createdAt.toISOString() !== session.user.accountCreatedAt) return false;
       const subject = `browser:${context.withdrawalToken}`;
-      // A delayed refresh carrying this account's former receipt cannot
-      // recreate the browser record deleted by withdrawal.
-      if (previous?.browserAccount === accountProof &&
-        !await tx.analyticsContext.findUnique({ where: { id: contextKey(user.id, subject) }, select: { id: true } })) return false;
       await saveAnalyticsContext(tx, user, context, subject);
       await saveAnalyticsContext(tx, user, context);
       return true;
@@ -53,6 +48,7 @@ export async function POST(request: Request) {
   const signature = signAnalyticsContext(context, browserAccount)!;
   const response = NextResponse.json({ ok: true });
   response.cookies.set(ANALYTICS_COOKIE, signature, { httpOnly: true, secure: requestSite(request)?.protocol === "https:", sameSite: "lax", maxAge: 72 * 3600, path: "/" });
+  response.cookies.delete(ANALYTICS_BLOCK_COOKIE);
   if (session?.user?.id) scheduleAnalyticsReports();
   return response;
 }

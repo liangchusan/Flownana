@@ -19,6 +19,7 @@ import { useAccountOperation } from "@/lib/use-account-operation";
 import { imageTemplates } from "@/lib/image-templates/catalog";
 import { buildCreationDownloadPath } from "@/lib/creation-download";
 import { signInForCurrentEnvironment } from "@/lib/auth-sign-in";
+import { usePricingModal } from "@/components/pricing/pricing-modal-provider";
 import type { AgentSnapshot, AgentTurnView, AgentOutput } from "./types";
 import { fetchAgentSnapshot } from "@/lib/shared-agent-read";
 import { IMAGE_MODEL_OPTION_MAP, IMAGE_MODEL_OPTIONS, VIDEO_MODEL_OPTIONS, AVAILABLE_IMAGE_MODEL_IDS, AVAILABLE_VIDEO_MODEL_IDS, DEFAULT_VIDEO_RESOLUTIONS, canonicalVideoModelName, videoFollowsInputRatio, getVideoGenerationCredits, getImageGenerationCredits, getVideoModelName } from "@/lib/generation-pricing";
@@ -31,6 +32,7 @@ export function AgentWorkspace(props: { id?: string; templateId?: string; source
 }
 function ScopedAgentWorkspace({ id, templateId, sourceId }: { id?: string; templateId?: string; sourceId?: string }) {
   const router = useRouter();
+  const { openPricing } = usePricingModal();
   const { data: session, status } = useSession(), { capture } = useAccountOperation();
   const scope = getAccountScope(session?.user);
   const [cleanupPending, setCleanupPending] = useState(false);
@@ -80,7 +82,10 @@ function ScopedAgentWorkspace({ id, templateId, sourceId }: { id?: string; templ
       op.assertCurrent();
       const res = await fetch("/api/agent", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, signal: op.signal, body: JSON.stringify({ action: name, conversationId: id, ...extra }) });
       const data = await res.json(); op.assertCurrent();
-      if (!res.ok) { throw new Error(data.error); }
+      if (!res.ok) {
+        if (res.status === 402 || data.code === "insufficient_credits") openPricing();
+        throw new Error(data.error);
+      }
       if (name === "retry_media") retryIds.current.delete((extra as { generationId: string }).generationId);
       if (name === "delete") router.push("/agent");
       setEditingTitle(null); setDeleting(false);

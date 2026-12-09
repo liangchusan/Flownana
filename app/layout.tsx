@@ -3,7 +3,6 @@ import { Suspense } from "react";
 import "./globals.css";
 import { Providers } from "./providers";
 import { AnalyticsEvents } from "@/components/analytics/analytics-events";
-import { AnalyticsPreferences } from "@/components/analytics/analytics-preferences";
 import { measurementIdForEnvironment } from "@/lib/analytics-policy";
 import { requestLocale } from "@/lib/localized-metadata";
 import { LocaleProvider } from "@/components/layout/locale-provider";
@@ -30,7 +29,6 @@ export default async function RootLayout({
           <Providers>
             <Suspense fallback={null}>
               <AnalyticsEvents measurementAllowed={Boolean(measurementIdForEnvironment(process.env.VERCEL_ENV, process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID))} />
-              <AnalyticsPreferences />
             </Suspense>
             {children}
           </Providers>

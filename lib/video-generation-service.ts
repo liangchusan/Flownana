@@ -23,6 +23,7 @@ import {
 } from "@/lib/generation-pricing";
 import { generationResponse } from "@/lib/generation-response";
 import { getKieApiKey } from "@/lib/kie";
+import { isKieInsufficientBalanceError, scheduleKie402Alert } from "@/lib/kie-alerts";
 import {
   getKieMarketVideoTaskBody,
   getKieVideoAspectRatio,
@@ -218,6 +219,9 @@ export async function createVideoTask(params: {
   if (!res.ok) {
     const text = await res.text();
     console.error("Video createTask returned error:", text);
+    if (isKieInsufficientBalanceError({ status: res.status, message: text })) {
+      scheduleKie402Alert({ model: providerModel, endpoint, httpStatus: res.status, message: text });
+    }
     throw new ProviderGenerationError(text || res.statusText, res.status);
   }
 
@@ -229,8 +233,19 @@ export async function createVideoTask(params: {
 
   if (json.code !== 200 || !json.data?.taskId) {
     console.error("Video createTask response error:", json);
+    if (isKieInsufficientBalanceError({ status: res.status, providerCode: json.code, message: json.msg })) {
+      scheduleKie402Alert({
+        model: providerModel,
+        endpoint,
+        httpStatus: res.status,
+        providerCode: json.code,
+        message: json.msg,
+      });
+    }
     throw new ProviderGenerationError(
-      json.msg || "Failed to create video generation task. Please try again later."
+      json.msg || "Failed to create video generation task. Please try again later.",
+      res.status,
+      json.code
     );
   }
 
@@ -286,10 +301,13 @@ async function getVideoResultOnce(taskId: string, option: Pick<VideoModelOption,
   if (!res.ok) {
     const text = await res.text();
     console.error("Video details returned error:", text);
+    if (isKieInsufficientBalanceError({ status: res.status, message: text })) {
+      scheduleKie402Alert({ endpoint, httpStatus: res.status, message: text });
+    }
     if (res.status >= 400 && res.status < 500 && res.status !== 429) {
       return {
         state: "failed" as const,
-        error: new ProviderGenerationError(text || res.statusText, res.status).message,
+        error: new ProviderGenerationError(text || res.statusText, res.status),
       };
     }
     return { state: "pending" as const };
@@ -303,13 +321,30 @@ async function getVideoResultOnce(taskId: string, option: Pick<VideoModelOption,
 
   if (json.code !== 200 || !json.data) {
     console.error("Video details response error:", json);
+    if (isKieInsufficientBalanceError({ status: res.status, providerCode: json.code, message: json.msg })) {
+      scheduleKie402Alert({ endpoint, httpStatus: res.status, providerCode: json.code, message: json.msg });
+    }
     return {
       state: "failed" as const,
-      error: json.msg || "Failed to query task status. Please try again later.",
+      error: new ProviderGenerationError(
+        json.msg || "Failed to query task status. Please try again later.",
+        res.status,
+        json.code
+      ),
     };
   }
 
-  return parseKieVideoResult(json.data);
+  const parsed = parseKieVideoResult(json.data);
+  if (parsed.state === "failed") {
+    if (isKieInsufficientBalanceError({ providerCode: parsed.failCode, message: parsed.error })) {
+      scheduleKie402Alert({ endpoint, providerCode: parsed.failCode, message: parsed.error });
+    }
+    return {
+      state: "failed" as const,
+      error: new ProviderGenerationError(parsed.error, res.status, parsed.failCode),
+    };
+  }
+  return parsed;
 }
 
 export async function settleVideoTask(account: GenerationAccount, identifier: string) {

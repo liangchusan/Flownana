@@ -25,7 +25,7 @@ test("generation lifecycle uses real isolated PostgreSQL transactions", { skip: 
     return {
       account, batch,
       reserve: (type: "image" | "video" = "image", inputs: GenerationMediaAsset[] = []) => lifecycle.reserveGeneration({
-        account, type, prompt: "Fixture", modelOptionId: "fixture_model", creditsCost: 2,
+        account, type, prompt: "Fixture", modelOptionId: type === "video" ? "geminiomni11_720_4" : "fixture_model", creditsCost: 2,
         parameters: { runId: "client_value", outputCount: 4 }, inputs,
       }),
       balance: async () => (await db.creditBatch.findUniqueOrThrow({ where: { id: batch.id } })).remaining,

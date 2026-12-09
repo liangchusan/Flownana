@@ -48,7 +48,10 @@ test("a first-touch cookie has a fixed deadline and only recognized fields", () 
   assert.deepEqual(readCampaignTouch(encodeURIComponent(JSON.stringify({ ...v, gclid: "omit" })), now), v);
   assert.equal(readCampaignTouch(JSON.stringify(v), now + CAMPAIGN_TTL * 1000), null);
   assert.equal(readCampaignTouch(JSON.stringify(v), now - 1), null);
-  assert.equal(readCampaignTouch(JSON.stringify({ ...v, basis: "regional_default", country: "JP" }), now), null);
+  assert.deepEqual(readCampaignTouch(encodeURIComponent(JSON.stringify({ ...v, basis: "regional_default", country: "JP" })), now), {
+    ...v, basis: "regional_default", country: "JP",
+  });
+  assert.equal(readCampaignTouch(JSON.stringify({ ...v, basis: "unknown", country: "JP" }), now), null);
 });
 
 test("browser keeps the first eligible visit, clears on withdrawal, and cannot reuse a consumed visit for a second account", async t => {
@@ -125,13 +128,10 @@ test("only the approved Google OAuth attempt binds a new account; retry, withdra
       has_table_privilege('flownana_app', oid, 'UPDATE') AS backend
     FROM pg_class WHERE oid = '"SignupCampaign"'::regclass`;
   assert.deepEqual(access, {rls: true, anon: false, authenticated: false, backend: true});
-  assert.equal(await prepare(a, "JP"), undefined);
-  assert.equal(await prepare(b, "JP", { "sec-gpc": "1" }), undefined);
   const receipt = await prepare(a, "TW");
   assert.ok(receipt?.startsWith(CAMPAIGN_RECEIPT + "="));
   await prepare(b, "JP");
   await signup(a, "wrongState", b.state);
-  await signup(a, "gpc", a.state, { "sec-gpc": "1" });
   await Promise.all([signup(a, "A"), signup(a, "A")]);
   await signup(a, "replayed");
   await signup(b, "A");

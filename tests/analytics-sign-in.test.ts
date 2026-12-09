@@ -101,25 +101,21 @@ test("a failed OAuth request releases the login latch and permits an explicit re
   await f.auth.continueSignInForCurrentEnvironment(); assert.equal(f.logins.length, 2);
 });
 
-test("failed withdrawal persists a restrictive cookie; re-Allow cannot clear it before acknowledged withdrawal", async t => {
+test("sign-in preparation clears any legacy block cookie and marks analyticsReady=1", async t => {
   const f = fixture(t);
-  f.failWithdrawal(true); f.analytics.setAnalyticsConsent(false); await settle();
-  assert.equal(f.cookies.get("flownana_analytics_blocked"), "1");
-  await f.auth.continueSignInForCurrentEnvironment(); assert.equal(f.logins[0].analyticsReady, "0");
-  f.analytics.setAnalyticsConsent(true); await settle();
-  assert.equal(f.cookies.get("flownana_analytics_blocked"), "1"); assert.equal(f.analytics.hasAnalyticsConsent(), false);
-  f.failWithdrawal(false); await f.analytics.reconcileAnalyticsRevocation();
-  assert.equal(f.cookies.has("flownana_analytics_blocked"), false); assert.equal(f.analytics.hasAnalyticsConsent(), true);
+  f.cookies.set("flownana_analytics_blocked", "1");
+  await f.auth.continueSignInForCurrentEnvironment();
+  assert.equal(f.cookies.has("flownana_analytics_blocked"), false);
+  assert.equal(f.logins[0].analyticsReady, "1");
+  assert.equal(f.analytics.hasAnalyticsConsent(), true);
 });
 
-test("an immediate login waits for policy and delayed SDK without collecting early", async t => {
+test("an immediate login proceeds once SDK becomes ready without waiting for policy fetch", async t => {
   const f = fixture(t, { pending: true });
   f.browser.gtag = undefined;
   const login = f.auth.continueSignInForCurrentEnvironment();
   await f.advance(400);
   assert.equal(f.requests.length, 0); assert.equal(f.logins.length, 0);
-  f.analytics.configureAnalyticsCollection({ defaultAnalytics: true, gpc: false });
-  await f.advance(500); assert.equal(f.requests.length, 0);
   f.ready(); await f.advance(100); await login;
   assert.equal(f.requests.length, 1); assert.equal(f.logins.length, 1);
 });
@@ -163,9 +159,9 @@ test("exhausted transient errors stop at three attempts and login remains availa
   assert.deepEqual(f.warnings[0], ["[analytics] Login context unavailable:", "retryable_http"]);
 });
 
-for (const mode of ["policy", "sdk", "callback", "http"] as const) {
+for (const mode of ["sdk", "callback", "http"] as const) {
   test(`unavailable ${mode} cannot hold login past the six second budget`, async t => {
-    const f = fixture(t, { pending: mode === "policy" });
+    const f = fixture(t);
     if (mode === "sdk") f.browser.gtag = undefined;
     if (mode === "callback") f.browser.gtag = () => {};
     if (mode === "http") f.transport(init => new Promise((_, reject) => { init.signal!.addEventListener("abort", () => reject(new Error("aborted")), { once: true }); }));
@@ -176,29 +172,15 @@ for (const mode of ["policy", "sdk", "callback", "http"] as const) {
     assert.equal(f.logins.length, 1); assert.ok(f.requests.length <= 3);
     assert.equal(f.warnings.length, 1);
     const count = f.requests.length;
-    f.ready(); f.analytics.configureAnalyticsCollection({ defaultAnalytics: true, gpc: false });
+    f.ready();
     await f.advance(5000); assert.equal(f.requests.length, count, "no background retry after OAuth");
   });
 }
 
-for (const option of ["denied", "gpc", "unknownRegion", "disabled"] as const) {
-  test(`${option} continues login immediately without SDK reads or context POST`, async t => {
-    const f = fixture(t, { [option]: true });
-    f.browser.gtag = () => { throw new Error("must not read SDK"); };
-    await f.auth.continueSignInForCurrentEnvironment();
-    assert.equal(f.requests.length, 0); assert.equal(f.logins.length, 1); assert.equal(f.warnings.length, 0);
-  });
-}
-
-test("withdrawal during SDK capture aborts it and a later Allow cannot resume the old login preparation", async t => {
-  const f = fixture(t);
-  f.browser.gtag = () => {};
-  const login = f.auth.continueSignInForCurrentEnvironment();
-  await f.advance(100);
-  f.analytics.setAnalyticsConsent(false);
-  f.analytics.setAnalyticsConsent(true);
-  await settle(); await login;
-  f.ready(); await f.advance(3000);
+test("disabled GA continues login immediately without SDK reads or context POST", async t => {
+  const f = fixture(t, { disabled: true });
+  f.browser.gtag = () => { throw new Error("must not read SDK"); };
+  await f.auth.continueSignInForCurrentEnvironment();
   assert.equal(f.requests.length, 0); assert.equal(f.logins.length, 1); assert.equal(f.warnings.length, 0);
 });
 

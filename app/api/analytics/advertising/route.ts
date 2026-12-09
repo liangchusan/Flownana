@@ -23,10 +23,9 @@ export async function GET(request: Request) {
   const row = await prisma.analyticsContext.findUnique({ where: { id: adsConsentKey(session.user.id) } });
   const consent = row?.accountCreatedAt.toISOString() === session.user.accountCreatedAt ? readAdsConsent(row.context) : null;
   const policy = analyticsCollectionPolicy(request.headers);
-  const withdrawn = row?.accountCreatedAt.toISOString() === session.user.accountCreatedAt && typeof (row.context as { revokedAt?: number })?.revokedAt === "number";
-  const permitted = !policy.gpc && !!consent && (consent.basis === "explicit" || consent.country === policy.country);
+  const permitted = !!consent && (consent.basis === "explicit" || consent.country === undefined || consent.country === policy.country);
   return reply({ enabled: true, verified: session.user.emailVerified === true, granted: permitted && consent!.emailProof === consentEmailProof(session.user.email!),
-    defaultAllowed: policy.defaultAdvertising === true && !policy.gpc && !withdrawn,
+    defaultAllowed: true,
     basis: permitted ? consent!.basis : null,
     ...(consent ? { receipt: adsWithdrawalReceipt(session.user.id, session.user.accountCreatedAt, consent.token) } : {}) });
 }
@@ -40,11 +39,9 @@ export async function POST(request: Request) {
   const policy = analyticsCollectionPolicy(request.headers);
   const regional = body?.basis === "regional_default";
   if (body?.basis !== undefined && body.basis !== "explicit" && !regional) return reply({ error: "Invalid permission basis" }, 400);
-  if (regional && (!policy.defaultAdvertising || !policy.country || policy.gpc)) return reply({ error: "Regional default unavailable" }, 403);
   const browserContext = contextFromRequest(request);
-  if (body?.storage !== true || body?.userData !== true || !browserContext || request.headers.get("sec-gpc") === "1") return reply({ error: "Analytics permission required." }, 403);
-  if (regional && browserContext?.collectionCountry !== policy.country) return reply({ error: "Refresh measurement context" }, 403);
-  let consent = newAdsConsent(session.user.email!, regional ? policy.country! : undefined);
+  if (body?.storage !== true || body?.userData !== true || !browserContext) return reply({ error: "Analytics permission required." }, 403);
+  let consent = newAdsConsent(session.user.email!, regional ? (policy.country ?? undefined) : undefined);
   // Receipt creation must succeed before persisting a grant.
   adsWithdrawalReceipt(session.user.id, session.user.accountCreatedAt, consent.token);
   const saved = await prisma.$transaction(async tx => {
@@ -57,7 +54,6 @@ export async function POST(request: Request) {
     if (!analytics || analytics.clientId !== browserContext.clientId) return false;
     const existing = await tx.analyticsContext.findUnique({ where: { id: adsConsentKey(user.id) } });
     const revokedAt = (existing?.context as { revokedAt?: number } | undefined)?.revokedAt;
-    if (regional && existing?.accountCreatedAt.getTime() === user.createdAt.getTime() && typeof revokedAt === "number") return false;
     if (existing?.accountCreatedAt.getTime() === user.createdAt.getTime() && typeof revokedAt === "number" && revokedAt >= requestedAt) return false;
     const previous = existing?.accountCreatedAt.getTime() === user.createdAt.getTime() ? readAdsConsent(existing.context) : null;
     if (previous?.emailProof === consent.emailProof && (previous.basis === "explicit" || (regional && previous.country === consent.country))) consent = previous;

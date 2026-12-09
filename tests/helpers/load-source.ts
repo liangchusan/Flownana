@@ -27,6 +27,9 @@ export function createSourceLoader(overrides: Record<string, unknown>) {
         const { messageTranslator } = load<typeof import("../../lib/locale-messages.ts")>("lib/locale-messages.ts");
         return { useLocale: () => "en", useTranslation: () => messageTranslator("en") };
       }
+      if (name === "@/components/pricing/pricing-modal-provider" && Object.hasOwn(overrides, "react")) {
+        return { usePricingModal: () => ({ openPricing() {}, closePricing() {} }) };
+      }
       if (name.startsWith("@/") || name.startsWith(".")) {
         let dependency = name.startsWith("@/") ? resolve(root, name.slice(2)) : resolve(dirname(path), name);
         if (!extname(dependency)) dependency += existsSync(`${dependency}.ts`) ? ".ts" : ".tsx";

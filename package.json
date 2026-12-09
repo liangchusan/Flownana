@@ -11,7 +11,9 @@
     "lint": "eslint .",
     "design:check": "node scripts/check-design-system.mjs",
     "test": "node --test --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/*.test.ts",
-    "smoke:prod": "bash scripts/smoke-prod.sh"
+    "smoke:prod": "bash scripts/smoke-prod.sh",
+    "ops:generations": "node scripts/export-generations.mjs",
+    "ops:daily-check": "node scripts/daily-ops-check.mjs"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "3.0.47",

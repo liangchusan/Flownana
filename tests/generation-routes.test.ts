@@ -77,7 +77,7 @@ test("generation and deletion route boundaries with an isolated database", { ski
     const creations = load<CreationsRoute>("app/api/creations/route.ts");
     const deletion = load<AccountRoute>("app/api/account/route.ts");
     const reserve = (type: "image" | "video" = "image") => lifecycle.reserveGeneration({
-      account, type, prompt: "Fixture", modelOptionId: type === "image" ? "gpt-image-2-text-to-image" : "veo31_fast_8",
+      account, type, prompt: "Fixture", modelOptionId: type === "image" ? "gpt-image-2-text-to-image" : "geminiomni11_720_4",
       creditsCost: 2, parameters: { model: "Fixture", runId: "shared-run" }, inputs: [],
     });
     const complete = async () => {
@@ -176,6 +176,8 @@ test("generation and deletion route boundaries with an isolated database", { ski
     const f = await fixture();
     try {
       const generation = await f.reserve("video");
+      // Seed an already accepted retired task; retirement must not authorize new admissions.
+      await db.generation.update({ where: { id: generation.id }, data: { modelOptionId: "veo31_fast_8" } });
       const attached = await f.lifecycle.attachGenerationTask(f.account, generation.id, `task_${randomUUID()}`);
       const urls: string[] = [];
       t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
@@ -236,6 +238,7 @@ test("generation and deletion route boundaries with an isolated database", { ski
     let release!: () => void;
     try {
       const generation = await f.reserve("video");
+      await db.generation.update({ where: { id: generation.id }, data: { modelOptionId: "veo31_fast_8" } });
       const attached = await f.lifecycle.attachGenerationTask(f.account, generation.id, `task_${randomUUID()}`);
       let calls = 0;
       const bothFetching = new Promise<void>((resolve) => { release = resolve; });
@@ -429,7 +432,7 @@ test("generation and deletion route boundaries with an isolated database", { ski
     const f = await fixture();
     try {
       const first = await f.complete();
-      await f.lifecycle.reserveGeneration({ account: f.account, type: "video", prompt: "Reference", modelOptionId: "fixture", creditsCost: 2,
+      await f.lifecycle.reserveGeneration({ account: f.account, type: "video", prompt: "Reference", modelOptionId: "geminiomni11_720_4", creditsCost: 2,
         parameters: {}, inputs: [{ media: first.media, role: "input", type: "image", position: 0 }] });
       await f.mutations.deleteCreationOutputs(f.account, { id: first.reserved.id, url: first.media.url });
       assert.equal(f.deleted.length, 0);
@@ -437,7 +440,7 @@ test("generation and deletion route boundaries with an isolated database", { ski
       const second = await f.complete();
       await f.mutations.deleteCreationOutputs(f.account, { id: second.reserved.id, url: second.media.url });
       const balance = await f.balance();
-      await assert.rejects(f.lifecycle.reserveGeneration({ account: f.account, type: "video", prompt: "Too late", modelOptionId: "fixture", creditsCost: 2,
+      await assert.rejects(f.lifecycle.reserveGeneration({ account: f.account, type: "video", prompt: "Too late", modelOptionId: "geminiomni11_720_4", creditsCost: 2,
         parameters: {}, inputs: [{ media: second.media, role: "input", type: "image", position: 0 }] }));
       assert.deepEqual(f.deleted, [second.media.url]);
       assert.equal(await f.balance(), balance);

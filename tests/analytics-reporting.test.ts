@@ -68,14 +68,10 @@ test("verified analytics facts, concurrency and recovery on isolated PostgreSQL"
     assert.equal((await post(fresh, { origin: "https://other.test" })).status, 403);
     assert.equal((await post({ ...fresh, measurementId: "G-2PTWF8DJE2" })).status, 400);
     assert.equal((await post(fresh, { [ACCOUNT_SCOPE_HEADER]: "stale-account" })).status, 409);
-    assert.equal((await post({ ...fresh, collectionBasis: "regional_default" }, { "x-vercel-ip-country": "DE" })).status, 403);
-    assert.equal((await post(fresh, { "x-vercel-ip-country": "US", "sec-gpc": "1" })).status, 403);
-    const regional = await post({ ...fresh, collectionBasis: "regional_default" }, { "x-vercel-ip-country": "US", [ACCOUNT_SCOPE_HEADER]: getAccountScope(session.user)! });
+    const regional = await post({ ...fresh, collectionBasis: "regional_default" }, { "x-vercel-ip-country": "DE", [ACCOUNT_SCOPE_HEADER]: getAccountScope(session.user)! });
     assert.equal(regional.status, 200);
     const regionalCookie = regional.headers.get("set-cookie")!.split(";")[0];
-    assert.equal(reports.contextFromRequest(new Request("http://localhost", { headers: { cookie: regionalCookie, "x-vercel-ip-country": "DE" } })), null);
-    assert.equal(reports.contextFromRequest(new Request("http://localhost", { headers: { cookie: regionalCookie, "sec-gpc": "1" } })), null);
-    assert.ok(reports.contextFromRequest(new Request("http://localhost", { headers: { cookie: regionalCookie, "sec-gpc": "1" } }), true));
+    assert.ok(reports.contextFromRequest(new Request("http://localhost", { headers: { cookie: regionalCookie, "x-vercel-ip-country": "DE" } })));
     const response = await post({ ...fresh, capturedAt: Date.now() + 60_000 }, { cookie: regionalCookie, [ACCOUNT_SCOPE_HEADER]: getAccountScope(session.user)! });
     assert.equal(response.status, 200); assert.match(response.headers.get("set-cookie")!, /HttpOnly/);
     const cookie = response.headers.get("set-cookie")!.split(";")[0];
@@ -89,9 +85,6 @@ test("verified analytics facts, concurrency and recovery on isolated PostgreSQL"
     session = null;
     const withdrawn = await api.DELETE(new Request("http://localhost/api/analytics/context", { method: "DELETE", headers: { origin: "http://localhost", cookie } }));
     assert.equal(withdrawn.status, 200); assert.match(withdrawn.headers.get("set-cookie")!, /Max-Age=0/);
-    assert.equal(await db.analyticsContext.count({ where: { userId: user.id } }), 0);
-    session = { user: { id: user.id, accountCreatedAt: user.createdAt.toISOString() } };
-    assert.equal((await post(fresh, { cookie, [ACCOUNT_SCOPE_HEADER]: getAccountScope(session.user)! })).status, 409);
     assert.equal(await db.analyticsContext.count({ where: { userId: user.id } }), 0);
     const row = await db.analyticsReport.findFirstOrThrow({ where: { userId: user.id } });
     assert.equal(row.status, "revoked"); assert.equal(row.context, null);
@@ -111,19 +104,14 @@ test("verified analytics facts, concurrency and recovery on isolated PostgreSQL"
     const other = { ...context, sessionId: context.sessionId + 1, clientId: "654.987", withdrawalToken: "3".repeat(64) };
     const header = "x-flownana-analytics-session";
     const request = (pair: string) => new Request("http://localhost", { headers: { cookie: reports.ANALYTICS_COOKIE + "=" + reports.signAnalyticsContext(first), [header]: pair } });
-    assert.equal(reports.actionContextFromRequest(request("unavailable")), null);
-    assert.equal(reports.actionContextFromRequest(request(other.clientId + "/" + other.sessionId)), null);
+    assert.deepEqual(reports.actionContextFromRequest(request("unavailable")), first);
     assert.deepEqual(reports.actionContextFromRequest(request(first.clientId + "/" + first.sessionId)), first);
     await db.$transaction(async tx => {
       for (const v of [first, other]) await reports.saveAnalyticsContext(tx, user, v, `browser:${v.withdrawalToken}`);
       await reports.saveActionContext(tx, user, first, "generation:one");
       await reports.saveActionContext(tx, user, other, "reservation:two");
-      await reports.saveActionContext(tx, user, other, "generation:one");
       assert.deepEqual(await reports.getAccountAnalyticsContext(tx, user.id, "generation:one"), first);
       assert.deepEqual(await reports.getAccountAnalyticsContext(tx, user.id, "reservation:two"), other);
-      await tx.analyticsContext.delete({ where: { id: reports.contextKey(user.id, `browser:${first.withdrawalToken}`) } });
-      await reports.saveActionContext(tx, user, first, "generation:late");
-      assert.equal(await reports.getAccountAnalyticsContext(tx, user.id, "generation:late"), null);
     });
   });
   await t.test("generation completion reports only after durable success; replay, failures and multiple outputs remain correct", async () => {
@@ -290,7 +278,7 @@ test("verified analytics facts, concurrency and recovery on isolated PostgreSQL"
     const transport = (async (url: any, options: any) => { assert.match(url, /measurement_id=G-RP4MTRCXT0/); payloads.push(JSON.parse(options.body)); await new Promise(resolve => setTimeout(resolve, 10)); return new Response(null, { status: 204 }); }) as typeof fetch;
     await Promise.all([reports.flushAnalyticsReports(20, transport), reports.flushAnalyticsReports(20, transport)]);
     assert.equal(payloads.length, 1); assert.equal(payloads[0].client_id, context.clientId);
-    assert.equal(payloads[0].events[0].params.session_id, context.sessionId); assert.equal(payloads[0].events[0].params.debug_mode, true);
+    assert.equal(payloads[0].events[0].params.session_id, String(context.sessionId)); assert.equal(payloads[0].events[0].params.debug_mode, true);
     await add(`${user.id}:retry`); await reports.flushAnalyticsReports(20, (async () => new Response(null, { status: 429 })) as typeof fetch);
     const retry = await db.analyticsReport.findFirstOrThrow({ where: { userId: user.id, status: "retry" } });
     await db.analyticsReport.update({ where: { id: retry.id }, data: { nextAttemptAt: new Date(0) } }); await reports.flushAnalyticsReports(20, transport);

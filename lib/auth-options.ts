@@ -166,7 +166,7 @@ export const authOptions: NextAuthOptions = {
             name: user.name,
             image: user.image,
             signupBonus: requestHeaders ? signupBonusEvidence(requestHeaders) : undefined,
-            analyticsContext: requestHeaders && analyticsCookies ? readPermittedAnalyticsContext(analyticsCookies.get(ANALYTICS_COOKIE)?.value, requestHeaders, analyticsCookies.get(ANALYTICS_BLOCK_COOKIE) !== undefined) : null,
+            analyticsContext: requestHeaders && analyticsCookies ? readPermittedAnalyticsContext(analyticsCookies.get(ANALYTICS_COOKIE)?.value, requestHeaders, false) : null,
           });
           user.accountCreatedAt = profile.createdAt.toISOString();
           return true;

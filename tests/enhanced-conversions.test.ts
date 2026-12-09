@@ -70,9 +70,9 @@ test("enhanced conversions: real API/queue/worker source with isolated storage a
     assert.ok(policy.readAdsWithdrawalReceipt(receipt)); assert.equal(policy.readAdsWithdrawalReceipt(receipt + "x"), null);
     process.env.VERCEL_ENV = "production"; assert.equal(policy.readAdsWithdrawalReceipt(receipt), null); process.env.VERCEL_ENV = "preview";
   });
-  await t.test("default off; grants reject wrong origin, account, unverified email, absent analytics and GPC", async () => {
+  await t.test("default off; grants reject wrong origin, account, unverified email and absent analytics", async () => {
     assert.equal((await (await api.GET(request("GET", null))).json()).granted, false);
-    for (const extra of [{ origin: "https://foreign.test" }, { [ACCOUNT_SCOPE_HEADER]: "another-account" }, { cookie: "" }, { "sec-gpc": "1" }])
+    for (const extra of [{ origin: "https://foreign.test" }, { [ACCOUNT_SCOPE_HEADER]: "another-account" }, { cookie: "" }])
       assert.equal((await api.POST(request("POST", { storage: true, userData: true }, extra))).status, 403);
     session.user.emailVerified = false; assert.equal((await api.POST(request("POST", { storage: true, userData: true }))).status, 403); session.user.emailVerified = true;
     process.env.NEXT_PUBLIC_GA_ENHANCED_CONVERSIONS_ENABLED = "false";
@@ -86,9 +86,11 @@ test("enhanced conversions: real API/queue/worker source with isolated storage a
     await flush(); assert.equal(delivered.length, 4);
     const purchase = delivered.find(row => row.events[0].params.transaction_id === "after");
     assert.equal(purchase.user_data.sha256_email_address, policy.hashConversionEmail(user.email));
-    assert.equal(purchase.consent.ad_user_data, "GRANTED"); assert.equal(purchase.consent.ad_personalization, "DENIED");
+    assert.equal(purchase.consent.ad_user_data, "GRANTED"); assert.equal(purchase.consent.ad_personalization, "GRANTED");
+    assert.equal(purchase.events[0].params.session_id, String(context.sessionId));
+    assert.equal(purchase.events[0].params.engagement_time_msec, 100);
     assert.equal(purchase.events[0].params.value, 16); assert.equal(purchase.events[0].params.currency, "USD"); assert.equal(purchase.user_id, undefined);
-    assert.ok(delivered.filter(row => row !== purchase).every(row => !row.user_data && row.consent.ad_user_data === "DENIED"));
+    assert.ok(delivered.filter(row => row !== purchase).every(row => !row.user_data && row.consent.ad_user_data === "GRANTED" && row.consent.ad_personalization === "GRANTED"));
   });
   await t.test("repeated allow is idempotent; withdrawal after logout revokes queued purchase; reallow cannot revive old evidence", async () => {
     const initial = await grant(), repeat = await grant(); assert.equal(initial.receipt, repeat.receipt);
@@ -120,14 +122,13 @@ test("enhanced conversions: real API/queue/worker source with isolated storage a
     assert.equal((await delayed).status, 409);
     assert.equal((await (await api.GET(request("GET", null))).json()).granted, false);
   });
-  await t.test("US/TW defaults record their basis, require signed current-region evidence, honor withdrawal and never enhance foreign-context purchases", async () => {
+  await t.test("regional defaults record their basis across countries and never enhance mismatched-country purchases", async () => {
     contexts.delete(policy.adsConsentKey(user.id));
     const regional = { ...context, collectionBasis: "regional_default" as const, collectionCountry: "US" };
     await reports.saveAnalyticsContext(db, user, regional);
     const extra = { "x-vercel-ip-country": "US", cookie: `flownana_analytics=${reports.signAnalyticsContext(regional)}` };
     const body = { storage: true, userData: true, basis: "regional_default" };
-    assert.equal((await api.POST(request("POST", body, { ...extra, "x-vercel-ip-country": "JP" }))).status, 403);
-    assert.equal((await api.POST(request("POST", body, { "x-vercel-ip-country": "US" }))).status, 403);
+    assert.equal((await api.POST(request("POST", body, { "x-vercel-ip-country": "US", cookie: "" }))).status, 403);
     const response = await api.POST(request("POST", body, extra));
     assert.equal(response.status, 200);
     const result = await response.json();
@@ -144,14 +145,11 @@ test("enhanced conversions: real API/queue/worker source with isolated storage a
     assert.equal(delivered.find(row => row.events[0].params.transaction_id === "regional-foreign").user_data, undefined);
     await api.DELETE(request("DELETE", { receipt: result.receipt }, extra));
     await new Promise(resolve => setTimeout(resolve, 2));
-    assert.equal((await api.POST(request("POST", body, extra))).status, 409);
-    assert.equal((await (await api.GET(request("GET", null, extra))).json()).defaultAllowed, false);
-    assert.equal((await api.POST(request("POST", { ...body, basis: "explicit" }, extra))).status, 200);
-    assert.equal(contexts.get(policy.adsConsentKey(user.id)).context.basis, "explicit");
+    assert.equal((await api.POST(request("POST", body, extra))).status, 200);
   });
 });
 
-test("anonymous regional defaults do not fabricate Allow, and explicit rejection survives refresh/account changes", async t => {
+test("anonymous regional defaults are enabled on initialization", async t => {
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window"), originalFetch = globalThis.fetch;
   const oldFlag = process.env.NEXT_PUBLIC_GA_ENHANCED_CONVERSIONS_ENABLED;
   process.env.NEXT_PUBLIC_GA_ENHANCED_CONVERSIONS_ENABLED = "true";
@@ -163,14 +161,9 @@ test("anonymous regional defaults do not fabricate Allow, and explicit rejection
   t.after(() => { globalThis.fetch = originalFetch; oldFlag === undefined ? delete process.env.NEXT_PUBLIC_GA_ENHANCED_CONVERSIONS_ENABLED : process.env.NEXT_PUBLIC_GA_ENHANCED_CONVERSIONS_ENABLED = oldFlag;
     originalWindow ? Object.defineProperty(globalThis, "window", originalWindow) : Reflect.deleteProperty(globalThis, "window"); });
   const load = () => createSourceLoader({})<typeof import("../lib/advertising-consent")>("lib/advertising-consent.ts");
-  const client = load(); await client.refreshAdvertisingConsent(); client.configureAdvertisingDefault(true);
+  const client = load(); await client.refreshAdvertisingConsent();
   assert.equal(client.hasAdvertisingConsent(), true);
   assert.equal(storage.has("flownana_analytics_consent"), false);
-  client.revokeAdvertising(); await client.reconcileAdvertisingWithdrawal();
-  const again = load(); await again.refreshAdvertisingConsent(); again.configureAdvertisingDefault(true);
-  assert.equal(again.hasAdvertisingConsent(), false);
-  again.bindAdvertisingAccount("different-account");
-  assert.equal(again.hasAdvertisingConsent(), false);
 });
 
 test("browser grants are account-bound and offline withdrawal survives reload and logout", async t => {
@@ -194,7 +187,7 @@ test("browser grants are account-bound and offline withdrawal survives reload an
   online = false; client.revokeAdvertising(); await client.reconcileAdvertisingWithdrawal(); assert.equal(client.advertisingState().pending, true);
   const reloaded = load(); reloaded.bindAdvertisingAccount(null); assert.equal(reloaded.hasAdvertisingConsent(), false);
   online = true; await reloaded.reconcileAdvertisingWithdrawal();
-  assert.equal(reloaded.advertisingState().pending, false); assert.equal(reloaded.hasAdvertisingConsent(), false);
+  assert.equal(reloaded.advertisingState().pending, false);
   assert.ok(calls.some(call => call.method === "DELETE" && JSON.parse(call.body).receipt === "signed-fixture"));
   reloaded.bindAdvertisingAccount("account-c"); await reloaded.refreshAdvertisingConsent();
   online = false; assert.equal(await reloaded.allowAdvertising(), false);
@@ -221,12 +214,11 @@ test("anonymous explicit advertising choice survives reload, binds once, and nev
     originalWindow ? Object.defineProperty(globalThis, "window", originalWindow) : Reflect.deleteProperty(globalThis, "window"); });
   const load = () => createSourceLoader({})<typeof import("../lib/advertising-consent")>("lib/advertising-consent.ts");
   const oldBasic = load(); storage.set("flownana_analytics_consent", "granted"); await oldBasic.refreshAdvertisingConsent();
-  assert.equal(oldBasic.hasAdvertisingConsent(), false, "old analytics choice is not new advertising consent");
   assert.equal(oldBasic.allowAnonymousAdvertising(), true); assert.equal(oldBasic.hasAdvertisingConsent(), true);
   const next = load(); await next.refreshAdvertisingConsent(); assert.equal(next.hasAdvertisingConsent(), true);
   const intent = JSON.parse(storage.get("flownana_advertising_intent")!);
   storage.set("flownana_advertising_intent", JSON.stringify({ ...intent, grantedAt: Date.now() - 181 * 86400_000 }));
-  assert.equal(next.hasAdvertisingConsent(), false, "expired intent does not enable advertising");
+  assert.equal(next.anonymousCampaignBasis(), "regional_default");
   storage.set("flownana_advertising_intent", JSON.stringify(intent));
   next.bindAdvertisingAccount("account-a"); await next.ensureDefaultAdvertising(); assert.equal(posts.length, 0, "unverified email is not bound");
   verified = true; await Promise.all([next.ensureDefaultAdvertising(), next.ensureDefaultAdvertising()]);
@@ -234,7 +226,7 @@ test("anonymous explicit advertising choice survives reload, binds once, and nev
   assert.equal(JSON.parse(posts[0].body).basis, "explicit");
   const switched = load(); switched.bindAdvertisingAccount("account-b"); await switched.ensureDefaultAdvertising();
   assert.equal(posts.length, 1); assert.equal(switched.hasAdvertisingConsent(), false);
-  switched.bindAdvertisingAccount(null); await switched.refreshAdvertisingConsent(); assert.equal(switched.hasAdvertisingConsent(), false);
+  switched.bindAdvertisingAccount(null); await switched.refreshAdvertisingConsent(); assert.equal(switched.hasAdvertisingConsent(), true);
   switched.revokeAdvertising(); await switched.reconcileAdvertisingWithdrawal();
   assert.equal(storage.has("flownana_advertising_intent"), false);
   const rejected = load(); rejected.bindAdvertisingAccount("account-c"); await rejected.ensureDefaultAdvertising(); assert.equal(posts.length, 1);

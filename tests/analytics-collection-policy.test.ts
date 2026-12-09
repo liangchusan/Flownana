@@ -1,57 +1,49 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { analyticsCollectionBasis, analyticsCollectionPolicy, permitsAnalyticsContext } from "../lib/analytics-collection-policy.ts";
+import { TEST_GA_ID } from "../lib/analytics-policy.ts";
 import { createSourceLoader } from "./helpers/load-source.ts";
 
-test("regional defaults are limited, unknown countries require a choice, and rejection/GPC override grants", () => {
-  for (const country of ["US", "TW"]) {
-    const headers = new Headers({ "x-vercel-ip-country": country });
+test("all regions default to analytics and advertising enabled without GPC blocking", () => {
+  for (const country of ["US", "TW", "JP", "KR", "DE", "GB", "CH", "HK", ""]) {
+    const headers = new Headers({ "x-vercel-ip-country": country, "sec-gpc": "1" });
     const policy = analyticsCollectionPolicy(headers);
+    assert.equal(policy.defaultAnalytics, true);
+    assert.equal(policy.defaultAdvertising, true);
+    assert.equal(policy.gpc, false);
     assert.equal(analyticsCollectionBasis(policy, null), "regional_default");
-    assert.equal(analyticsCollectionBasis(policy, "denied"), null);
-    assert.equal(permitsAnalyticsContext(headers, "regional_default"), true);
-  }
-  for (const country of ["JP", "KR", "DE", "GB", "CH", "HK", "", "USA"]) {
-    const headers = new Headers({ "x-vercel-ip-country": country, "accept-language": "en-US" });
-    const policy = analyticsCollectionPolicy(headers);
-    assert.equal(analyticsCollectionBasis(policy, null), null);
     assert.equal(analyticsCollectionBasis(policy, "granted"), "explicit");
-    assert.equal(permitsAnalyticsContext(headers, "regional_default"), false);
+    assert.equal(permitsAnalyticsContext(headers, "regional_default"), true);
+    assert.equal(permitsAnalyticsContext(headers, "explicit"), true);
   }
-  const headers = new Headers({ "x-vercel-ip-country": "US", "sec-gpc": "1" });
-  assert.equal(analyticsCollectionBasis(analyticsCollectionPolicy(headers), "granted"), null);
-  assert.equal(permitsAnalyticsContext(headers, "explicit"), false);
-  assert.equal(permitsAnalyticsContext(headers), false);
-  assert.equal(analyticsCollectionBasis(null, "granted"), null);
+  assert.equal(analyticsCollectionBasis(null, null), "regional_default");
 });
 
-test("policy endpoint avoids cache sharing across regions and privacy signals", async () => {
+test("policy endpoint returns default-on analytics across regions", async () => {
   const route = createSourceLoader({})<typeof import("../app/api/analytics/policy/route")>("app/api/analytics/policy/route.ts");
-  for (const country of ["US", "DE"]) {
+  for (const country of ["US", "DE", "JP", "KR"]) {
     const response = route.GET(new Request("https://flownana-test.vercel.app/api/analytics/policy", { headers: { "x-vercel-ip-country": country } }));
     assert.match(response.headers.get("cache-control")!, /private, no-store/);
-    assert.match(response.headers.get("vary")!, /sec-gpc/);
-    assert.deepEqual(await response.json(), { defaultAnalytics: country === "US", defaultAdvertising: country === "US", country, gpc: false });
+    assert.deepEqual(await response.json(), { defaultAnalytics: true, defaultAdvertising: true, country, gpc: false });
   }
 });
 
-test("browser default collection does not invent a grant, preserves denial, and fails closed without storage", t => {
+test("browser analytics consent is immediately active on allowed host without waiting for storage or policy fetch", t => {
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
-  const storage = new Map<string, string>();
-  Object.defineProperty(globalThis, "window", { configurable: true, value: {
-    localStorage: { getItem: (key: string) => storage.get(key) ?? null }, dispatchEvent() {},
-  } });
-  t.after(() => originalWindow ? Object.defineProperty(globalThis, "window", originalWindow) : Reflect.deleteProperty(globalThis, "window"));
+  const prevEnabled = process.env.NEXT_PUBLIC_GA_ENABLED;
+  const prevId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+  process.env.NEXT_PUBLIC_GA_ENABLED = "true";
+  process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID = TEST_GA_ID;
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { location: { hostname: "localhost", protocol: "http:" }, dispatchEvent() {} },
+  });
+  t.after(() => {
+    originalWindow ? Object.defineProperty(globalThis, "window", originalWindow) : Reflect.deleteProperty(globalThis, "window");
+    prevEnabled === undefined ? delete process.env.NEXT_PUBLIC_GA_ENABLED : (process.env.NEXT_PUBLIC_GA_ENABLED = prevEnabled);
+    prevId === undefined ? delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID : (process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID = prevId);
+  });
   const client = createSourceLoader({})<typeof import("../lib/analytics")>("lib/analytics.ts");
-  assert.equal(client.hasAnalyticsConsent(), false);
-  client.configureAnalyticsCollection({ defaultAnalytics: true, gpc: false });
   assert.equal(client.hasAnalyticsConsent(), true);
-  assert.equal(storage.has("flownana_analytics_consent"), false);
-  storage.set("flownana_analytics_consent", "denied");
-  assert.equal(client.hasAnalyticsConsent(), false);
-  storage.set("flownana_analytics_consent", "granted");
-  client.configureAnalyticsCollection({ defaultAnalytics: false, gpc: false });
-  assert.equal(client.hasAnalyticsConsent(), true);
-  window.localStorage.getItem = () => { throw new Error("storage unavailable"); };
-  assert.equal(client.hasAnalyticsConsent(), false);
+  assert.equal(client.analyticsPreparationState(), "ready");
 });

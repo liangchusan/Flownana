@@ -2,10 +2,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { analyticsCollectionPolicy } from "./analytics-collection-policy";
 import { allowedAnalyticsHost } from "./analytics-policy";
 import { analyticsEnvironment, serverMeasurementId } from "./analytics-server";
-import { enhancedConversionsEnabled } from "./enhanced-conversions";
 import { requestSite } from "./request-origin";
 import { CAMPAIGN_COOKIE, CAMPAIGN_RECEIPT, CAMPAIGN_TTL, readCampaignTouch } from "./signup-campaign";
 
@@ -19,11 +17,9 @@ function receipt(request: Request) {
 }
 function permittedTouch(request: Request) {
   const measurement = serverMeasurementId();
-  if (!enhancedConversionsEnabled() || !measurement || !allowedAnalyticsHost(measurement, requestSite(request)?.hostname ?? "")) return null;
+  if (!measurement || !allowedAnalyticsHost(measurement, requestSite(request)?.hostname ?? "")) return null;
   const touch = readCampaignTouch(cookie(request, CAMPAIGN_COOKIE));
-  const policy = analyticsCollectionPolicy(request.headers);
-  if (!touch || policy.gpc || (touch.basis === "regional_default" && !(policy.defaultAdvertising && policy.country === touch.country))) return null;
-  return touch;
+  return touch ?? null;
 }
 function proofs(touch: NonNullable<ReturnType<typeof permittedTouch>>, state: string, browser: string) {
   return { touchHash: digest(JSON.stringify(touch)), flowHash: digest(state), browserHash: digest(browser), environment: analyticsEnvironment() };

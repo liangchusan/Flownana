@@ -6,6 +6,7 @@ export type GenerationErrorCode =
   | "file_too_large"
   | "invalid_image"
   | "invalid_parameters"
+  | "resolution_not_allowed"
   | "content_policy"
   | "insufficient_credits"
   | "credit_conflict"
@@ -51,6 +52,7 @@ const ERROR_CODES = new Set<GenerationErrorCode>([
   "file_too_large",
   "invalid_image",
   "invalid_parameters",
+  "resolution_not_allowed",
   "content_policy",
   "insufficient_credits",
   "credit_conflict",
@@ -65,12 +67,91 @@ const ERROR_CODES = new Set<GenerationErrorCode>([
 
 export class ProviderGenerationError extends Error {
   status?: number;
+  providerCode?: string;
 
-  constructor(message: string, status?: number) {
+  constructor(message: string, status?: number, providerCode?: string | number) {
     super(message);
     this.name = "ProviderGenerationError";
     this.status = status;
+    this.providerCode =
+      providerCode !== undefined && providerCode !== null && String(providerCode).trim() !== ""
+        ? String(providerCode).trim()
+        : undefined;
   }
+}
+
+export interface GenerationFailureDiagnostics {
+  errorCode: GenerationErrorCode;
+  providerHttpStatus: number | null;
+  providerErrorCode: string | null;
+  rawError: string | null;
+}
+
+const RAW_ERROR_MAX_LENGTH = 2000;
+
+function redactSensitiveTokens(text: string): string {
+  return text
+    .replace(/(Bearer\s+)[A-Za-z0-9._~+/-]+/gi, "$1[REDACTED]")
+    .replace(/((?:api[_-]?key|token|secret|authorization)\s*[:=]\s*["']?)[^\s"',}]+/gi, "$1[REDACTED]")
+    .replace(/\bsk-[A-Za-z0-9_-]{12,}\b/g, "[REDACTED]");
+}
+
+function readProviderCode(error: unknown): string | null {
+  if (error instanceof ProviderGenerationError && error.providerCode) {
+    return error.providerCode.slice(0, 64);
+  }
+  const data = readErrorData(error);
+  if (!data) return null;
+  const candidate = data.providerCode ?? data.providerErrorCode ?? data.failCode ?? data.code;
+  if (typeof candidate === "number" && Number.isFinite(candidate)) return String(candidate);
+  if (typeof candidate === "string" && candidate.trim()) {
+    const trimmed = candidate.trim();
+    if (!isGenerationErrorCode(trimmed)) return trimmed.slice(0, 64);
+  }
+  return null;
+}
+
+function rawDiagnosticText(error: unknown): string | null {
+  let raw = "";
+  if (typeof error === "string") {
+    raw = error.trim();
+  } else if (error instanceof Error) {
+    raw = error.message.trim();
+  } else if (error && typeof error === "object") {
+    const data = readErrorData(error);
+    if (data && typeof data.rawError === "string" && data.rawError.trim()) {
+      raw = data.rawError.trim();
+    } else {
+      const text = errorText(error);
+      if (text) {
+        raw = text;
+      } else {
+        try {
+          raw = JSON.stringify(error);
+        } catch {
+          raw = "";
+        }
+      }
+    }
+  }
+  if (!raw) return null;
+  const sanitized = redactSensitiveTokens(raw);
+  return sanitized.length > RAW_ERROR_MAX_LENGTH
+    ? `${sanitized.slice(0, RAW_ERROR_MAX_LENGTH - 3)}...`
+    : sanitized;
+}
+
+export function extractGenerationFailureDiagnostics(
+  error: unknown,
+  display: GenerationErrorDisplay
+): GenerationFailureDiagnostics {
+  const status = errorStatus(error);
+  return {
+    errorCode: display.code,
+    providerHttpStatus: typeof status === "number" && Number.isInteger(status) ? status : null,
+    providerErrorCode: readProviderCode(error),
+    rawError: rawDiagnosticText(error),
+  };
 }
 
 export function isGenerationErrorCode(value: unknown): value is GenerationErrorCode {
@@ -134,6 +215,13 @@ function displayForCode(
       title: "Settings are not supported",
       message: "The selected model does not support one or more requested settings.",
       action: "Choose another resolution, ratio, duration, or sound option and try again.",
+      retryable: false,
+    },
+    resolution_not_allowed: {
+      code,
+      title: "Resolution is above your plan",
+      message: "Your current plan does not include this video resolution.",
+      action: "Choose an allowed resolution or check your plan before generating.",
       retryable: false,
     },
     content_policy: {
@@ -510,6 +598,8 @@ export function getGenerationErrorHttpStatus(
   switch (code) {
     case "auth_required":
       return 401;
+    case "resolution_not_allowed":
+      return 403;
     case "prompt_required":
     case "input_image_required":
     case "unsupported_file_type":

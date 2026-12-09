@@ -1,4 +1,5 @@
 import type { Generation } from "@prisma/client";
+import { ProviderGenerationError } from "@/lib/generation-errors";
 import { createImageTask, pollImageResult } from "@/lib/image-generation-provider";
 import { attachGenerationTask, claimGenerationOutput, completeGeneration, failGeneration, finishGenerationOutputAttempt, isActiveGeneration, recordGenerationOutputPath, type GenerationAccount } from "@/lib/generation-lifecycle";
 import { persistGeneratedMedia } from "@/lib/media-storage";
@@ -28,7 +29,15 @@ export async function executeTemplateOutput(account: GenerationAccount, generati
     acknowledged = true;
     await completeGeneration({ account, id: generation.id, attemptId, output: { media: output, role: "output", type: "image", position: 0 } });
   } catch (error) {
-    try { await failGeneration({ account, id: generation.id, error, ...(attemptId ? { attemptId } : {}) }); }
+    try {
+      await failGeneration({
+        account,
+        id: generation.id,
+        error,
+        source: error instanceof ProviderGenerationError ? "provider" : "app",
+        ...(attemptId ? { attemptId } : {}),
+      });
+    }
     catch { /* Existing recovery reconciles uncertain settlements; never create another paid task. */ }
   } finally {
     if (attemptId) await finishGenerationOutputAttempt(account, generation.id, attemptId, acknowledged);

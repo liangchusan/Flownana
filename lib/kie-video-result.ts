@@ -15,13 +15,14 @@ export type KieVideoResultData = {
     videos?: Array<{ url?: string }>;
   } | null;
   failMsg?: string | null;
+  failCode?: string | number | null;
   error?: string;
   errorMessage?: string | null;
 };
 
 export type ParsedKieVideoResult =
   | { state: "pending" }
-  | { state: "failed"; error: string }
+  | { state: "failed"; error: string; failCode?: string }
   | { state: "success"; url: string };
 
 function firstString(value: unknown): string | undefined {
@@ -107,6 +108,7 @@ export function parseKieVideoResult(
         data.errorMessage ||
         data.failMsg ||
         "Video generation failed. Please try again later.",
+      ...(data.failCode != null ? { failCode: String(data.failCode) } : {}),
     };
   }
 
@@ -125,6 +127,7 @@ export function parseKieVideoResult(
         data.errorMessage ||
         data.failMsg ||
         "Video generation failed. Please try again later.",
+      ...(data.failCode != null ? { failCode: String(data.failCode) } : {}),
     };
   }
 

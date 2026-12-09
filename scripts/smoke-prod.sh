@@ -51,7 +51,7 @@ expect_body_contains() {
   local body="${4:-}"
 
   expect_status "$method" "$path" "200" "$body"
-  if ! rg -q "$expected" "$SMOKE_RESPONSE"; then
+  if ! grep -Eq "$expected" "$SMOKE_RESPONSE"; then
     printf 'Expected %s %s response to contain %s\n' "$method" "$path" "$expected" >&2
     printf 'Response:\n' >&2
     sed -n '1,20p' "$SMOKE_RESPONSE" >&2
@@ -69,6 +69,7 @@ expect_body_contains GET /ja/video '<html lang="ja"'
 expect_body_contains GET /ko/video '<html lang="ko"'
 expect_body_contains GET /zh-TW/video '<html lang="zh-TW"'
 expect_status GET /assets 200
+expect_status GET /privacy-policy 200
 expect_status GET /ai-image 404
 expect_status GET /ai-video 404
 expect_status GET /ai-music 404
@@ -81,4 +82,5 @@ expect_status POST /api/generate 401 '{"prompt":"smoke","resolution":"1K","aspec
 expect_status POST /api/veo/generate 401 '{"prompt":"smoke","modelOptionId":"minimaxh3_720_4","aspectRatio":"16:9"}'
 expect_status POST /api/suno/generate 410 '{"prompt":"smoke"}'
 expect_status GET /api/cron/monthly-credits 401
+expect_status GET /api/cron/generations 401
 expect_body_contains GET /api/veo/generate '"options"'

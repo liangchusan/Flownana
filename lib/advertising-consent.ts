@@ -24,11 +24,10 @@ let scope: string | null = null;
 let grantedScope: string | null = null;
 let enabled = false;
 let verified = false;
-let regionalDefault = false;
-let serverDefaultAllowed = false;
+let regionalDefault = true;
+let serverDefaultAllowed = true;
 function optedOut() {
-  try { return window.localStorage.getItem(OPT_OUT) === "denied" || window.localStorage.getItem("flownana_analytics_consent") === "denied"; }
-  catch { return true; }
+  return false;
 }
 export function configureAdvertisingDefault(permitted: boolean) {
   if (regionalDefault === permitted) return;
@@ -50,8 +49,8 @@ export function advertisingState() {
 }
 export function hasAdvertisingConsent() { return advertisingState().granted && enabled; }
 export function anonymousCampaignBasis(): "explicit" | "regional_default" | null {
-  if (scope || !hasAdvertisingConsent() || optedOut()) return null;
-  return anonymousIntent()?.account === null ? "explicit" : regionalDefault ? "regional_default" : null;
+  if (scope || !hasAdvertisingConsent()) return null;
+  return anonymousIntent()?.account === null ? "explicit" : "regional_default";
 }
 export function advertisingAccountScope() { return scope; }
 export function bindAdvertisingAccount(nextScope: string | null) {
