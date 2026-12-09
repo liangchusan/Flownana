@@ -498,5 +498,9 @@
   "Image reference to video": "참고 이미지로 동영상 생성",
   "First and last frame to video": "첫 프레임과 마지막 프레임으로 동영상 생성",
   "Image to video": "이미지로 동영상 생성",
-  "Each @ reference must match an attached @image_N or @video_N. Check the numbered references before generating.": "각 @ 참조는 첨부된 @image_N 또는 @video_N과 일치해야 합니다. 생성하기 전에 자료 번호를 확인하세요."
+  "Each @ reference must match an attached @image_N or @video_N. Check the numbered references before generating.": "각 @ 참조는 첨부된 @image_N 또는 @video_N과 일치해야 합니다. 생성하기 전에 자료 번호를 확인하세요.",
+  "Reconnecting…": "다시 연결 중…",
+  "{label} could not load": "{label}을(를) 불러올 수 없습니다",
+  "Loading {label}…": "{label} 불러오는 중…",
+  "Retrying {label}": "{label} 다시 시도 중"
 }

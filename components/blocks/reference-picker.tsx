@@ -7,6 +7,7 @@ import { Check, FileAudio, FolderOpen, Plus, Search, Upload, X } from "lucide-re
 import { useSession } from "next-auth/react";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
+import { OptimizedThumbImg } from "@/components/ui/resilient-media";
 import { useToast } from "@/components/blocks/app-toast-provider";
 import { useAccountOperation } from "@/lib/use-account-operation";
 import { uploadAccountMedia } from "@/lib/account-media-upload";
@@ -238,7 +239,7 @@ function AssetsPicker({ capabilities, attachments, capture, onClose, onAdd }: { 
 }
 function AssetThumbnail({ asset }: { asset: ComposerAssetOption }) {
   const [duration, setDuration] = useState(asset.durationSeconds);
-  if (asset.kind === "image") return <img loading="lazy" src={asset.url} alt="" className="h-full w-full object-cover" />;
+  if (asset.kind === "image") return <OptimizedThumbImg loading="lazy" url={asset.url} alt="" className="h-full w-full object-cover" />;
   if (asset.kind === "audio") return <FileAudio className="h-8 w-8 text-muted-foreground" />;
   return <><video src={asset.url} muted playsInline preload="metadata" onLoadedMetadata={e => setDuration(e.currentTarget.duration)} className="h-full w-full object-cover" />{duration != null && <span className="absolute bottom-2 left-2 rounded-ui bg-background px-2 py-1 text-xs">{duration.toFixed(1)}s</span>}</>;
 }

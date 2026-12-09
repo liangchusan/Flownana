@@ -1,10 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslation } from "@/components/layout/locale-provider";
 
 import { Music, X } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
-import { ResilientMedia } from "@/components/ui/resilient-media";
+import { ResilientMedia, type MediaLoadState } from "@/components/ui/resilient-media";
+import { IMAGE_DISPLAY_WIDTHS } from "@/lib/media-retry";
 
 type PreviewMediaType = "image" | "video" | "audio";
 
@@ -24,17 +26,36 @@ export function MediaPreviewModal({
   onClose: () => void;
 }) {
   const t = useTranslation();
+  const [loadState, setLoadState] = useState<MediaLoadState>("loading");
+  const isResilientImage = type === "image" && Boolean(creationId);
+  const showImagePlaceholder =
+    isResilientImage && loadState !== "ready" && loadState !== "failed";
+
   const renderMedia = ({
     src,
     onError,
     onReady,
+    imgRef,
   }: {
     src: string;
     onError: () => void;
     onReady: () => void;
+    imgRef?: (node: HTMLImageElement | null) => void;
   }) => (
     type === "image" ? (
-      <img src={src} alt={alt} onError={onError} onLoad={onReady} className="max-h-[calc(100dvh-2rem)] max-w-full rounded-ui-xl object-contain sm:max-h-[calc(100dvh-3rem)]" />
+      <img
+        ref={imgRef}
+        src={src}
+        alt={alt}
+        decoding="async"
+        onError={onError}
+        onLoad={onReady}
+        className={
+          showImagePlaceholder
+            ? "h-full w-full rounded-ui-xl object-contain opacity-0"
+            : "max-h-[calc(100dvh-2rem)] max-w-full rounded-ui-xl object-contain opacity-100 transition-opacity duration-300 sm:max-h-[calc(100dvh-3rem)]"
+        }
+      />
     ) : type === "video" ? (
       <video src={src} controls autoPlay playsInline onError={onError} onLoadedData={onReady} className="max-h-[calc(100dvh-2rem)] max-w-full rounded-ui-xl object-contain sm:max-h-[calc(100dvh-3rem)]" />
     ) : (
@@ -64,9 +85,22 @@ export function MediaPreviewModal({
         <X className="h-5 w-5" />
       </button>
 
-      <div className="flex max-h-[calc(100dvh-2rem)] max-w-[min(92vw,80rem)] items-center justify-center sm:max-h-[calc(100dvh-3rem)]">
+      <div
+        className={`relative flex max-h-[calc(100dvh-2rem)] max-w-[min(92vw,80rem)] items-center justify-center sm:max-h-[calc(100dvh-3rem)] ${
+          showImagePlaceholder ? "h-64 w-64 rounded-ui-xl sm:h-80 sm:w-80" : ""
+        }`}
+      >
         {creationId ? (
-          <ResilientMedia creationId={creationId} url={url} label={type === "audio" ? t("Audio") : type === "video" ? t("Video") : t("Image")} className="rounded-ui-xl">
+          <ResilientMedia
+            creationId={creationId}
+            url={url}
+            label={type === "audio" ? t("Audio") : type === "video" ? t("Video") : t("Image")}
+            imageDisplayWidth={type === "image" ? IMAGE_DISPLAY_WIDTHS.preview : undefined}
+            showLoadingState={type === "image"}
+            loadingSurface="dark"
+            onLoadStateChange={type === "image" ? setLoadState : undefined}
+            className="rounded-ui-xl"
+          >
             {renderMedia}
           </ResilientMedia>
         ) : renderMedia({ src: url, onError: () => undefined, onReady: () => undefined })}

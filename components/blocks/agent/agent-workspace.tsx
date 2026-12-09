@@ -11,7 +11,8 @@ import { ComposerAttachments } from "@/components/blocks/composer-input-controls
 import { GenerationSettings } from "@/components/blocks/generation-settings";
 import { WorkspaceMobileHeader, WorkspaceSidebar } from "@/components/blocks/workspace-sidebar";
 import { LegacyAgentDraft } from "./legacy-draft";
-import { ResilientMedia } from "@/components/ui/resilient-media";
+import { OptimizedThumbImg, ResilientMedia, type MediaLoadState } from "@/components/ui/resilient-media";
+import { IMAGE_DISPLAY_WIDTHS } from "@/lib/media-retry";
 import { AgentComposer, type AgentDraft } from "./agent-composer";
 import { ResultOverlayActions, VideoResult } from "@/components/blocks/creation-stream";
 import { getAccountScope } from "@/lib/account-scope";
@@ -148,7 +149,7 @@ function ScopedAgentWorkspace({ id, templateId, sourceId }: { id?: string; templ
           {id && !snapshot && status === "authenticated" && !error && <p role="status" className="text-sm text-muted-foreground">Loading conversation…</p>}
           {id && status === "unauthenticated" && <Button onClick={() => void signInForCurrentEnvironment()}>Sign in to open this conversation</Button>}
           {snapshot?.turns.map(turn => <section key={turn.id} className="space-y-4" aria-label="Conversation turn">
-            <div className="ml-auto max-w-xl rounded-ui-xl bg-surface-soft px-4 py-3">{!!turn.inputs.length && <div className="mb-2 flex flex-wrap gap-2">{turn.inputs.map((input, i) => input.kind === "image" ? <img key={i} src={input.url} alt={`Reference ${i + 1}`} className="h-16 w-16 rounded-ui object-cover" /> : <span key={i} className="rounded-ui bg-background px-2 py-1 text-xs text-muted-foreground">{input.kind} reference</span>)}</div>}<p className="whitespace-pre-wrap break-words text-sm">{turn.prompt}</p></div>
+            <div className="ml-auto max-w-xl rounded-ui-xl bg-surface-soft px-4 py-3">{!!turn.inputs.length && <div className="mb-2 flex flex-wrap gap-2">{turn.inputs.map((input, i) => input.kind === "image" ? <OptimizedThumbImg key={i} url={input.url} alt={`Reference ${i + 1}`} className="h-16 w-16 rounded-ui object-cover" /> : <span key={i} className="rounded-ui bg-background px-2 py-1 text-xs text-muted-foreground">{input.kind} reference</span>)}</div>}<p className="whitespace-pre-wrap break-words text-sm">{turn.prompt}</p></div>
             {turn.response && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{turn.response}</p>}
             {turn.status === "running" && <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Preparing your reply…</div>}
             {turn.error && <div className="space-y-2"><p className="text-sm text-destructive">{turn.error}</p>{turn.id === latest?.id && <Button variant="outline" disabled={busy} onClick={() => void retryReply(turn)}>Retry reply</Button>}</div>}
@@ -171,16 +172,33 @@ function ScopedAgentWorkspace({ id, templateId, sourceId }: { id?: string; templ
     {preview && <MediaPreviewModal creationId={preview.id} url={preview.urls[0]} type={preview.type === "video" ? "video" : "image"} alt="Generated media preview" onClose={() => setPreview(null)} />}
   </div>;
 }
+function getAgentImageFrameClassName(aspectRatio?: unknown) {
+  const ratio = typeof aspectRatio === "string" ? aspectRatio.toLowerCase() : "";
+  return ratio === "9:16"
+    ? "aspect-[9/16] h-[min(30rem,70vh)] max-w-full"
+    : ratio === "3:4"
+      ? "aspect-[3/4] h-[min(30rem,70vh)] max-w-full"
+      : ratio === "16:9"
+        ? "aspect-video w-full max-w-lg"
+        : ratio === "21:9"
+          ? "aspect-[21/9] w-full max-w-lg"
+          : ratio === "4:3"
+            ? "aspect-[4/3] w-full max-w-lg"
+            : "aspect-square w-full max-w-lg";
+}
+
 function AgentResultCard({ output, prompt, busy, onPreview, onReference, onDownload, onDelete, onRetry }: {
   output: AgentOutput; prompt: string; busy: boolean; onPreview: () => void; onDownload: () => void; onDelete: () => void;
   onReference: () => void; onRetry: () => void;
 }) {
   const url = output.urls[0];
+  const [imageLoadState, setImageLoadState] = useState<MediaLoadState>("loading");
   const audioDisabled = String(output.parameters.audio ?? output.parameters.sound ?? "").toLowerCase() === "off";
   if (!url) return <div className="flex min-h-44 items-center justify-center rounded-ui-lg bg-surface-soft p-4 text-sm" role="status">{output.status === "failed" ? "Generation failed" : output.status === "deleted" ? "Result deleted" : <><Loader2 className="mr-2 h-5 w-5 animate-spin" />Generating {output.type}…</>}</div>;
-  return <div className={`group/result relative min-w-0 space-y-2 ${output.type === "video" ? "w-full max-w-lg" : "w-fit max-w-full"}`}>
+  const showImagePlaceholder = output.type === "image" && imageLoadState !== "ready" && imageLoadState !== "failed";
+  return <div className={`group/result relative min-w-0 space-y-2 ${output.type === "video" || (output.type === "image" && imageLoadState !== "ready") ? "w-full max-w-lg" : "w-fit max-w-full"}`}>
     {output.status === "success" && <ResultOverlayActions showReference={["image", "video"].includes(output.type)} onReference={onReference} onDownload={onDownload} onDelete={onDelete} />}
-    {output.type === "image" ? <ResilientMedia creationId={output.id} url={url} label="Generated image" className="max-w-lg rounded-ui-lg">{({ src, onError, onReady }) => <button type="button" onClick={onPreview} className="inline-flex max-w-full overflow-hidden rounded-ui-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Preview generated image"><img src={src} onError={onError} onLoad={onReady} alt="Generated image" className="h-auto max-h-[30rem] max-w-full w-auto object-contain" /></button>}</ResilientMedia> : <VideoResult creationId={output.id} url={url} prompt={prompt} audioDisabled={audioDisabled} onOpen={onPreview} />}
+    {output.type === "image" ? <div className={showImagePlaceholder ? `relative ${getAgentImageFrameClassName(output.parameters.aspectRatio)}` : "relative"}><ResilientMedia creationId={output.id} url={url} label="Generated image" imageDisplayWidth={IMAGE_DISPLAY_WIDTHS.card} showLoadingState onLoadStateChange={setImageLoadState} className="max-w-lg rounded-ui-lg">{({ src, onError, onReady, imgRef }) => <button type="button" onClick={onPreview} className={`inline-flex max-w-full overflow-hidden rounded-ui-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${imageLoadState !== "ready" ? "h-full w-full" : ""}`} aria-label="Preview generated image"><img ref={imgRef} src={src} decoding="async" onError={onError} onLoad={onReady} alt="Generated image" className={imageLoadState !== "ready" ? "h-full w-full object-contain opacity-0" : "h-auto max-h-[30rem] max-w-full w-auto object-contain opacity-100 transition-opacity duration-300"} /></button>}</ResilientMedia></div> : <VideoResult creationId={output.id} url={url} prompt={prompt} audioDisabled={audioDisabled} onOpen={onPreview} />}
     {output.error && <p className="text-xs text-destructive">{output.error}</p>}
     {output.status === "failed" && <p className="text-xs text-muted-foreground">{output.parameters.creditOutcome === "pending" ? "Refund is being processed. Please wait before retrying." : "Credit settlement completed. Review a new quote to retry."}</p>}
     {output.status === "failed" && <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={onRetry}>Review retry cost</Button></div>}

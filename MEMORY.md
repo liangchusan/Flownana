@@ -4,6 +4,16 @@
 产品及验收以 [PRODUCT](./docs/PRODUCT.md) 为准，UI 以 [DESIGN](./docs/DESIGN.md) 为准；
 目录地图见 [README](./README.md)，历史查阅见 [文档导航](./docs/README.md#历史资料)。
 
+## 图片展示轻量化、加载占位与重试修复（2026-12-09，已上线）
+
+- **问题根因**：生成图片在 Vercel Blob 保存为 1.5–2.5 MB+ 无损 PNG；前端直接以原生 `<img>` 请求原图且 `CreationStream` / `AgentResultCard` 使用 `w-fit` 容器且无加载中占位，在弱网下会长时间空白并触发下载断流，`Reconnecting…` 浮层也会塌陷。
+- **实现改动**：
+  - [lib/media-retry.ts](./lib/media-retry.ts) 新增 `getOptimizedImageUrl` 与 `resolveInitialMediaSource`，对 `*.public.blob.vercel-storage.com` 图片按场景（缩略图 `w=384`、结果卡 `w=1080`、预览弹窗 `w=1920`，`q=75`）自动走 `/_next/image` WebP 压缩展示；下载、Reference (`@`) 与删除仍保留原始 PNG URL。
+  - [next.config.js](./next.config.js) 为 `images` 配置 `minimumCacheTTL: 2678400`（31 天）与 `qualities: [75]`。
+  - [components/ui/resilient-media.tsx](./components/ui/resilient-media.tsx) 升级 `ResilientMedia`（`/_next/image` 失败时先静默回退原始 Blob URL，再按原逻辑重试最多 3 次；支持 `loading` 骨架态、缓存图片 `complete` 竞态处理与多语言文案）并导出 `OptimizedThumbImg`。
+  - 统一更新 [creation-stream.tsx](./components/blocks/creation-stream.tsx)、[agent-workspace.tsx](./components/blocks/agent/agent-workspace.tsx)、[assets-library.tsx](./components/blocks/assets-library.tsx)、[input-media.tsx](./components/creation/input-media.tsx)、[media-preview-modal.tsx](./components/ui/media-preview-modal.tsx)、[reference-picker.tsx](./components/blocks/reference-picker.tsx)、[composer-input-controls.tsx](./components/blocks/composer-input-controls.tsx) 及三语词条与单元测试 [tests/media-retry.test.ts](./tests/media-retry.test.ts)。
+- **本地验证**：`npx tsc --noEmit`（0 错误）、`npm run test`（538 项：519 通过 / 19 跳过 / 0 失败）、`npm run lint`（0 错误 / 11 警告）、`npm run design:check`、`npm run build` 均已通过；代码已推送至 GitHub `main`，触发 Vercel Production 自动部署。
+
 ## 广告复盘、默认统计、KIE 告警、全量诊断与余额弹窗（2026-12-09，已上线）
 
 - **生产发布与迁移**：

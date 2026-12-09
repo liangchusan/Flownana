@@ -498,5 +498,9 @@
   "Image reference to video": "参考画像から動画を作成",
   "First and last frame to video": "開始・終了フレームから動画を作成",
   "Image to video": "画像から動画を作成",
-  "Each @ reference must match an attached @image_N or @video_N. Check the numbered references before generating.": "@ 参照は添付した @image_N または @video_N と一致する必要があります。生成前に番号を確認してください。"
+  "Each @ reference must match an attached @image_N or @video_N. Check the numbered references before generating.": "@ 参照は添付した @image_N または @video_N と一致する必要があります。生成前に番号を確認してください。",
+  "Reconnecting…": "再接続中…",
+  "{label} could not load": "{label}を読み込めませんでした",
+  "Loading {label}…": "{label}を読み込み中…",
+  "Retrying {label}": "{label}を再試行中"
 }

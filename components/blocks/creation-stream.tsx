@@ -22,7 +22,8 @@ import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/ui/logo";
 import { Modal } from "@/components/ui/modal";
 import { MediaPreviewModal } from "@/components/ui/media-preview-modal";
-import { ResilientMedia } from "@/components/ui/resilient-media";
+import { ResilientMedia, type MediaLoadState } from "@/components/ui/resilient-media";
+import { IMAGE_DISPLAY_WIDTHS } from "@/lib/media-retry";
 import { useToast } from "@/components/blocks/app-toast-provider";
 import { translateGenerationMessage, type Translate } from "@/lib/locale-messages";
 import { creationIdentity, formatConversationTimestamp, formatProcessingDuration, getCreationRunRemovalTarget, shouldShowConversationTimestamp, type CreationHistoryItem } from "@/lib/creation-history";
@@ -353,9 +354,102 @@ function getResultFrameLayoutClassName(
           (creation.type === "video" &&
             (!aspectRatio || aspectRatio === "Auto" || aspectRatio === "auto"))
         ? "aspect-video w-full max-w-lg"
-        : aspectRatio === "4:3"
-          ? "aspect-[4/3] w-full max-w-lg"
-          : "aspect-square w-full max-w-lg";
+        : aspectRatio === "21:9"
+          ? "aspect-[21/9] w-full max-w-lg"
+          : aspectRatio === "4:3"
+            ? "aspect-[4/3] w-full max-w-lg"
+            : "aspect-square w-full max-w-lg";
+}
+
+function CreationImageResult({
+  creation,
+  url,
+  isFourPortraits,
+  onOpen,
+  onReference,
+  onDelete,
+  onReprompt,
+}: {
+  creation: CreationHistoryItem;
+  url: string;
+  isFourPortraits: boolean;
+  onOpen: () => void;
+  onReference: () => void;
+  onDelete: () => void;
+  onReprompt: () => void;
+}) {
+  const t = useTranslation();
+  const [loadState, setLoadState] = useState<MediaLoadState>("loading");
+  const showPlaceholderFrame = loadState !== "ready" && loadState !== "failed";
+  const frameClassName = showPlaceholderFrame
+    ? getResultFrameLayoutClassName(creation, isFourPortraits)
+    : "";
+
+  return (
+    <div
+      className={`group/result relative min-w-0 ${
+        isFourPortraits || loadState !== "ready" ? "w-full" : "w-fit max-w-full"
+      }`}
+    >
+      {creation.parameters?.templateDirection && (
+        <p className="mb-2 text-sm font-medium">
+          {creation.parameters.templateDirection}
+        </p>
+      )}
+      {creation.parameters?.templateId && creation.status === "success" && (
+        <button
+          type="button"
+          onClick={onReprompt}
+          className="mb-2 min-h-11 rounded-ui border border-border px-3 text-sm transition-all duration-300 hover:bg-surface-soft focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          {t("Continue editing")}
+        </button>
+      )}
+      <div className={`relative ${frameClassName}`}>
+        <ResilientMedia
+          creationId={creation.taskId || creation.id}
+          url={url}
+          label={t("Image")}
+          imageDisplayWidth={IMAGE_DISPLAY_WIDTHS.card}
+          showLoadingState
+          onLoadStateChange={setLoadState}
+          className="max-w-lg rounded-ui-lg"
+        >
+          {({ src, onError, onReady, imgRef }) => (
+            <button
+              type="button"
+              onClick={onOpen}
+              className={`inline-flex max-w-full overflow-hidden rounded-ui-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                isFourPortraits || loadState !== "ready" ? "h-full w-full" : ""
+              }`}
+            >
+              <img
+                ref={imgRef}
+                src={src}
+                alt={creation.prompt}
+                decoding="async"
+                onError={onError}
+                onLoad={onReady}
+                className={
+                  loadState !== "ready"
+                    ? "h-full w-full object-contain opacity-0"
+                    : `h-auto max-h-[30rem] max-w-full object-contain opacity-100 transition-opacity duration-300 ${
+                        isFourPortraits ? "w-full" : "w-auto"
+                      }`
+                }
+              />
+            </button>
+          )}
+        </ResilientMedia>
+      </div>
+      <ResultActions
+        creation={creation}
+        url={url}
+        onReference={onReference}
+        onDelete={onDelete}
+      />
+    </div>
+  );
 }
 
 function getRunMetadata(run: WorkspaceRun, t: Translate) {
@@ -550,11 +644,25 @@ export function CreationStream({
                     return <div key={key} className="max-w-lg rounded-ui-lg bg-destructive/5 px-4 py-3"><p className="text-sm font-medium text-destructive">{t("Generation failed")}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{translateGenerationMessage(t, creation.error || "Please reprompt and try again.")}</p>{creation.parameters?.templateId && <button type="button" onClick={() => onReprompt(creation)} className="mt-3 min-h-11 rounded-ui border border-border px-3 text-sm transition-all duration-300 hover:bg-surface-soft">{t("Review paid retry")}</button>}</div>;
                   }
                   if (!url) return null;
+                  if (creation.type === "image") {
+                    return (
+                      <CreationImageResult
+                        key={key}
+                        creation={creation}
+                        url={url}
+                        isFourPortraits={isFourPortraits}
+                        onOpen={() => setViewer({ creation, url })}
+                        onReference={() => onReference(creation, url)}
+                        onDelete={() => setPendingDelete({ creation, url })}
+                        onReprompt={() => onReprompt(creation)}
+                      />
+                    );
+                  }
                   return (
-                    <div key={key} className={`group/result relative min-w-0 ${creation.type === "music" || isFourPortraits ? "w-full" : "w-fit max-w-full"} ${creation.type === "music" ? "max-w-lg" : ""}`}>
+                    <div key={key} className={`group/result relative min-w-0 ${creation.type === "music" ? "w-full max-w-lg" : "w-fit max-w-full"}`}>
                       {creation.parameters?.templateDirection && <p className="mb-2 text-sm font-medium">{creation.parameters.templateDirection}</p>}
                       {creation.parameters?.templateId && creation.status === "success" && <button type="button" onClick={() => onReprompt(creation)} className="mb-2 min-h-11 rounded-ui border border-border px-3 text-sm transition-all duration-300 hover:bg-surface-soft focus-visible:ring-2 focus-visible:ring-primary">{t("Continue editing")}</button>}
-                      {creation.type === "image" ? <ResilientMedia creationId={creation.taskId || creation.id} url={url} label={t("Image")} className="max-w-lg rounded-ui-lg">{({ src, onError, onReady }) => <button type="button" onClick={() => setViewer({ creation, url })} className={`inline-flex max-w-full overflow-hidden rounded-ui-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${isFourPortraits ? "w-full" : ""}`}><img src={src} alt={creation.prompt} onError={onError} onLoad={onReady} className={`h-auto max-h-[30rem] max-w-full object-contain ${isFourPortraits ? "w-full" : "w-auto"}`} /></button>}</ResilientMedia> : creation.type === "video" ? <VideoResult creationId={creation.taskId || creation.id} url={url} prompt={creation.prompt} audioDisabled={getCreationParameters(creation)?.audio?.toLowerCase() === "off"} onOpen={() => setViewer({ creation, url })} /> : <div className="relative w-full max-w-lg"><ResilientMedia creationId={creation.taskId || creation.id} url={url} label={t("Audio")} className="min-h-0 rounded-ui-lg py-4">{({ src, onError, onReady }) => <audio src={src} controls onError={onError} onCanPlay={onReady} className="w-full" />}</ResilientMedia></div>}
+                      {creation.type === "video" ? <VideoResult creationId={creation.taskId || creation.id} url={url} prompt={creation.prompt} audioDisabled={getCreationParameters(creation)?.audio?.toLowerCase() === "off"} onOpen={() => setViewer({ creation, url })} /> : <div className="relative w-full max-w-lg"><ResilientMedia creationId={creation.taskId || creation.id} url={url} label={t("Audio")} className="min-h-0 rounded-ui-lg py-4">{({ src, onError, onReady }) => <audio src={src} controls onError={onError} onCanPlay={onReady} className="w-full" />}</ResilientMedia></div>}
                       <ResultActions creation={creation} url={url} onReference={() => onReference(creation, url)} onDelete={() => setPendingDelete({ creation, url })} />
                     </div>
                   );
