@@ -4,15 +4,22 @@
 产品及验收以 [PRODUCT](./docs/PRODUCT.md) 为准，UI 以 [DESIGN](./docs/DESIGN.md) 为准；
 目录地图见 [README](./README.md)，历史查阅见 [文档导航](./docs/README.md#历史资料)。
 
-## 广告复盘、默认统计、KIE 告警、全量诊断与余额弹窗（2026-12-09，本地已完成，待迁移与发布）
+## 广告复盘、默认统计、KIE 告警、全量诊断与余额弹窗（2026-12-09，已上线）
 
-- **隐私同意模块移除与全地区默认统计**：移除 `AnalyticsPreferences`、`PrivacySettingsTrigger` 及所有页面/菜单/页脚入口，更新 `/privacy-policy` 正文。`analyticsCollectionPolicy`、`lib/analytics.ts` 与 `AnalyticsEvents` 全地区默认开启、不再等待 `/api/analytics/policy` 延迟或写入 `ANALYTICS_BLOCK_COOKIE`（客户端与 Google 登录均主动清除旧阻断 Cookie）。
+- **生产发布与迁移**：
+  - 正式库已通过 owner 连接执行增量迁移 `20261209090000_generation_failure_diagnostics`（SHA-256 `d0d9ce625438995ae7933aeb8c5c9e7b332a8250aab9392b459fab7457db4779`）并登记至 `_prisma_migrations`；核对 `Generation` 新增 4 个可空列、`flownana_app` 保持 CRUD 权限且 `anon`/`authenticated`/`service_role` 无表权限，`npm run ops:generations -- --env=.env.production --limit=3` 正常读取。
+  - 代码已快进推送至 GitHub `main`（提交 `5801a444c56fbe9b73b5d7a5bbcf38ae684a05ba`，同时合并发布了 2026-11-06 已授权的安全扫描修复），Vercel Production 自动部署上线。
+  - 生产验证：`npm run smoke:prod` 27 项全部通过（含 `/privacy-policy` 200 与 `/api/cron/generations` 401）；桌面端（1440px）与移动端（390px）实测 `https://www.flownana.com/video?gad_campaignid=24534842366` 及 `/ja/video` 均无隐私弹窗/入口，无需点击即可立即加载 `gtag/js?id=G-2PTWF8DJE2`、上报 `stats.g.doubleclick.net/g/collect?...&gcs=G111`（204）、`ccm/collect?...&tid=AW-18437688352`（200）及 `POST /api/analytics/context`（200 `{"ok":true}`）。
+- **GA4 / GTM 管理后台配置**：
+  - 在 Google Tag Manager 容器 `265899549`（关联 `G-2PTWF8DJE2` 与 `AW-18437688352`）中于「列出多余的引荐流量」新增 `引荐域名包含: accounts.google.com`，并正式发布 **Version 3**（`Exclude accounts.google.com referral`，2026-12-09 18:28 发布，工作区更改归 0）。
+  - 核对 GA4（`a146543098p208428049`）关键事件仅 `purchase` 已标星；Google Ads 关联 `Flownana (628-636-3892)` 状态「已完成」、个性化广告已启用。本轮未修改任何 Google Ads 广告系列、出价或关键词。
+- **隐私同意模块移除与全地区默认统计**：移除 `AnalyticsPreferences`、`PrivacySettingsTrigger` 及所有页面/菜单/页脚入口，更新 `/privacy-policy` 正文（`December 9, 2026`）。`analyticsCollectionPolicy`、`lib/analytics.ts` 与 `AnalyticsEvents` 全地区默认开启、不再等待 `/api/analytics/policy` 延迟或写入 `ANALYTICS_BLOCK_COOKIE`（客户端与 Google 登录均主动清除旧阻断 Cookie）。
 - **GA4 与全系列归因修复**：Measurement Protocol 投递改为 `ad_user_data: "GRANTED"`、`ad_personalization: "GRANTED"`、`session_id` 字符串格式及 `engagement_time_msec: 100`；`actionContextFromRequest` 与 `saveActionContext` 允许在 1 秒请求头超时时回退有效签名 Cookie；`completeGeneration` 在缺少 `generation:<id>` 上下文时回退账号级 `account` 上下文；`SignupCampaign` 与 `readCampaignTouch` 对所有国家/地区生效。
-- **KIE 余额不足 Webhook 告警**：新增 `lib/kie-alerts.ts`，接入 `GET https://api.kie.ai/api/v1/chat/credit`（默认阈值 `KIE_LOW_BALANCE_THRESHOLD=1000`）与实时 402 / 余额不足错误检测（已接入 `video-generation-service.ts` 与 `image-generation-provider.ts`），支持飞书、钉钉、Slack、Discord 与通用 JSON Webhook（`OPS_ALERT_WEBHOOK_URL`、`OPS_ALERT_WEBHOOK_TYPE`），基于 `AnalyticsMonitorState` 实现冷却（默认 30 分钟）与恢复通知。
-- **全量任务诊断与本地只读导出**：`Generation` 新增 `errorCode`、`providerErrorCode`、`providerHttpStatus`、`rawError`（迁移 `20261209090000_generation_failure_diagnostics`，截断 2000 字符并脱敏 Bearer/API Key）；终端用户 API 不返回原始诊断字段。新增 `scripts/export-generations.mjs`（`npm run ops:generations`），支持在未迁移库上自动回退基础列。
+- **KIE 余额告警与每日早间巡检**：后端新增 `lib/kie-alerts.ts`（`GET https://api.kie.ai/api/v1/chat/credit`、默认阈值 `KIE_LOW_BALANCE_THRESHOLD=1000`、实时 402 拦截及通用 Webhook 支持）。另新增本地只读巡检脚本 `scripts/daily-ops-check.mjs`（`npm run ops:daily-check`）与 Antigravity 定时自动化 `daily-kie-ops-check`（`Flownana 每日早间巡检`，`CRON_TZ=Asia/Shanghai 0 8 * * *`，需用户在 Automations Dashboard 手动启用并在 `.env.local` 配置 `KIE_API_KEY` 以启用本地余额查询）。
+- **全量任务诊断与本地只读导出**：`Generation` 新增 `errorCode`、`providerErrorCode`、`providerHttpStatus`、`rawError`（截断 2000 字符并脱敏 Bearer/API Key）；终端用户 API 不返回原始诊断字段。新增 `scripts/export-generations.mjs`（`npm run ops:generations`）。
 - **积分不足自动弹出 Pricing 与后台超时回收**：直接图片、直接视频及 Agent 确认报价（`/api/agent` 余额不足改为 HTTP 402）遇到 402 / `insufficient_credits` 时自动调用 `openPricing()`；新增 `lib/generation-recovery.ts` 与 `/api/cron/generations`（并集成到 `/api/cron/analytics`，保持 `vercel.json` 为 Vercel Hobby 2 条 Cron 上限），全局巡检并结算/超时退款卡死任务。
-- **本地验证**：`npx prisma generate`、`npx tsc --noEmit`（0 错误）、`npm run test`（535 项：516 通过 / 19 环境依赖跳过 / 0 失败）、`npm run lint`（0 错误 / 13 既有警告）、`npm run design:check`、`npm run build` 及 `scripts/export-generations.mjs` 只读查询均已通过。
-- **上线前待办与剩余风险**：1）本轮改动尚未推送 GitHub 或部署生产；2）发布前需对正式 Supabase 执行 `prisma/migrations/20261209090000_generation_failure_diagnostics/migration.sql`；3）在 Vercel Production 配置 `OPS_ALERT_WEBHOOK_URL`（及可选 `OPS_ALERT_WEBHOOK_TYPE` / `KIE_LOW_BALANCE_THRESHOLD`）并实测 Webhook 收件；4）在 GA4 管理后台数据流中添加 `accounts.google.com` 为不需要的引荐来源，避免 Google 登录割裂 `google / cpc` 会话；5）如需高于每日 1 次的后台超时回收与 KIE 余额巡检频率，可用外部定时器每 5–10 分钟携带 `Authorization: Bearer $CRON_SECRET` 调用 `GET /api/cron/generations`。
+- **本地验证**：`npx prisma generate`、`npx tsc --noEmit`（0 错误）、`npm run test`（535 项：516 通过 / 19 环境依赖跳过 / 0 失败）、`npm run lint`（0 错误 / 13 既有警告）、`npm run design:check`、`npm run build` 均已通过。
+- **剩余待办与风险**：1）历史 7 条 `seedance2mini_480_4` 卡死任务（状态 `generating`）因浏览器未登录 Vercel 尚未手动立即触发 `/api/cron/analytics`，将在下次每日定时 Cron（UTC 07:00 / 北京时间 15:00）自动回收结算，或在 Vercel Dashboard → Settings → Cron Jobs 手动点击一次 Run 立即回收；2）需在本地 `.env.local` 补齐 `KIE_API_KEY` 并在 Automations Dashboard 开启「Flownana 每日早间巡检」；3）需实测一次真实 Google OAuth 登录 + 生成 + 积分不足弹窗 + Stripe 真实购买，核对 GA4 实时归因（非 `(not set)` 且无 `accounts.google.com` 割裂）；4）下一步待用户确认后进入 Google Ads 广告系列调整。
 
 ## 注册来源与转化对账（2026-12-01，已上线）
 
@@ -89,7 +96,7 @@
 - 上线后待日、韩、台真实网络及真机验收，以及 Google OAuth、上传生成、真实 Stripe
   付款／取消、GA4/Ads 收件和购买去重对账。此次验收使用匿名 HTTP 及本地隔离浏览器。
 
-## 安全扫描修复（2026-11-06，本地完成，未发布）
+## 安全扫描修复（2026-11-06，已随 2026-12-09 `5801a44` 发布）
 
 - 扫描 `28693d6b-1a11-48ee-8fbf-e8675df13949` 针对源码 `26b4d6a` 完成，
   发现视频套餐分辨率授权遗漏（中）及统计撤回/发送竞态（低）。用户已授权全部修复；
