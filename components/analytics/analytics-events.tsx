@@ -3,8 +3,8 @@ import Script from "next/script";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { captureSignupCampaign, captureAnalyticsContext, GA_ENABLED, GA_MEASUREMENT_ID, hasAnalyticsConsent, setTagDisabled, syncAnalyticsBrowserBlock, trackPageView } from "@/lib/analytics";
-import { allowedAnalyticsHost, safePage, TEST_GA_ID } from "@/lib/analytics-policy";
+import { captureSignupCampaign, captureAnalyticsContext, GA_ENABLED, GA_MEASUREMENT_ID, hasAnalyticsConsent, setTagDisabled, syncAnalyticsBrowserBlock, trackAdsSignUp, trackPageView } from "@/lib/analytics";
+import { allowedAnalyticsHost, safePage } from "@/lib/analytics-policy";
 import { ACCOUNT_SCOPE_HEADER, getAccountScope } from "@/lib/account-scope";
 import { bindAdvertisingAccount, configureAdvertisingDefault, ensureDefaultAdvertising, refreshAdvertisingConsent } from "@/lib/advertising-consent";
 
@@ -45,7 +45,6 @@ export function AnalyticsEvents({ measurementAllowed }: { measurementAllowed: bo
     window.gtag("config", GA_MEASUREMENT_ID, {
       send_page_view: false,
       ...safePage(window.location.href, window.location.origin, document.referrer),
-      ...(GA_MEASUREMENT_ID === TEST_GA_ID ? { debug_mode: true } : {}),
     });
   }, [measurementAllowed]);
 
@@ -79,6 +78,11 @@ export function AnalyticsEvents({ measurementAllowed }: { measurementAllowed: bo
     if (!measurementAllowed || status !== "unauthenticated") return;
     void captureSignupCampaign();
   }, [measurementAllowed, pathname, search, status]);
+
+  useEffect(() => {
+    if (!enabled || !ready || status !== "authenticated" || !scope || !session?.user?.accountCreatedAt) return;
+    trackAdsSignUp(scope, session.user.accountCreatedAt);
+  }, [enabled, ready, status, scope, session?.user?.accountCreatedAt]);
 
   return enabled && GA_MEASUREMENT_ID ? (
     <Script

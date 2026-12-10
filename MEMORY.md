@@ -19,9 +19,10 @@
 
 ## 台湾与日本每日预算新搜索系列配置（2026-12-10，已启用投放，日预算合计 US\$40/天）
 
-- **共享否定词与转化目标核验**：
+- **共享否定词、转化目标与增强型转化核验**：
   - 在 Google Ads（`ocid=8524389270`）创建全局共享否定词表 `FN_Global_Negatives_Core`（`sharedSetId=12385749704`，40 个中/英/日/韩否定词），并挂载至全部 4 条新系列。
-  - 核实账号转化目标：`Flownana (web) purchase`（`7826863367`，GA4 `purchase`）已是唯一主要转化操作；旧的未验证 `订阅`（`7753479250`）已为次要操作且未纳入账号默认目标。
+  - **GA4 与 Google Ads 增强型转化全开**：GA4（`a146543098p208428049`）已开启「Google 信号数据收集」（307/307 区域）与「收集用户提供的数据」；Google Ads 已接受「客户数据条款」并开启「增强型转化（Google 代码）」。
+  - **原生 Google Ads 网站注册转化（满足 US\$300 赠金条款且不污染付费出价）**：Google Ads 移除报错的旧 `订阅`（`7753479250`），新建原生网站转化 **`Flownana Sign Up (Ads Tag)`**（ID `7938384600`，`次要操作`，`send_to: AW-18437688352/be99CNjFqMkdEKCY49dE`），仅保留 `Flownana (web) purchase`（`7826863367`，GA4 `purchase`）为唯一 **主要转化操作**；前端 [analytics-policy.ts](./lib/analytics-policy.ts) / [analytics.ts](./lib/analytics.ts) / [analytics-events.tsx](./components/analytics/analytics-events.tsx) 已接入 `trackAdsSignUp`，对 5 分钟内新注册账号按 `accountScope` 内存 + `localStorage` 去重触发一次 `gtag('event', 'conversion', { send_to, transaction_id })`。
 - **URL 模型预选支持**：`resolveInitialModelParameters`（[lib/generation-pricing.ts](./lib/generation-pricing.ts) / [media-workspace-page.tsx](./app/_components/media-workspace-page.tsx) / [media-creation-workspace.tsx](./components/blocks/media-creation-workspace.tsx)）支持 `?model=happywan` 等白名单参数，在保留全部归因参数与 `sessionStorage` 草稿恢复的前提下让广告直达预选模型。
 - **四条本地化、每日预算、仅桌面端搜索系列（均显示「符合条件」，账号有效日预算合计 US\$40.00/天）**：
   - **`FN_TW_Search_ImageToVideo_02`**（ID `24616214861`）：台湾所在地、仅 Google 搜索、每日预算 US\$10/天、Manual CPC（ECPC 关）默认出价 US\$0.90、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/zh-TW/video`、9 个已验证关键词、12 标题 + 4 描述 RSA、3 条符合条件宣传信息（已移除 1 条被误判的 `免下載線上製作`）；另含独立广告组 **`TW_HappyWan_45s`**（ID `203360617632`，Max CPC US\$0.85，落地页 `/zh-TW/video?model=happywan`，6 个 `happywan` 词组/完全匹配词、10 标题 + 4 描述专属 45 秒/原生音轨 RSA、11 个组级开源/API 否定词）。

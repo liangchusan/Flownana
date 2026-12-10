@@ -1,13 +1,15 @@
-import { ANALYTICS_SESSION_HEADER, ANALYTICS_BLOCK_COOKIE, allowedAnalyticsHost, safePage, TEST_GA_ID, validContext, type AnalyticsContext, type CommerceEvent } from "./analytics-policy";
+import { ANALYTICS_SESSION_HEADER, ANALYTICS_BLOCK_COOKIE, PRODUCTION_ADS_SIGNUP_SEND_TO, PRODUCTION_GA_ID, allowedAnalyticsHost, isValidAdsSendTo, safePage, validContext, type AnalyticsContext, type CommerceEvent } from "./analytics-policy";
 import { type AnalyticsCollectionPolicy } from "./analytics-collection-policy";
 import { rememberSignupCampaign } from "./signup-campaign-browser";
 import { configureAdvertisingDefault } from "./advertising-consent";
 export const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
 export const GA_ENABLED = process.env.NEXT_PUBLIC_GA_ENABLED === "true";
+export const ADS_SIGNUP_MAX_AGE_MS = 5 * 60_000;
 export type AnalyticsEventName = "page_view" | "pricing_view" | "begin_checkout";
 type EventParams = Record<string, unknown>;
 declare global { interface Window { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void; [key: `ga-disable-${string}`]: boolean | undefined; } }
 const checkoutReported = new Set<string>();
+const adsSignUpReported = new Set<string>();
 let collectionPolicy: AnalyticsCollectionPolicy | null = null;
 
 export function analyticsChoice(): string | null {
@@ -60,7 +62,7 @@ export function canTrack() {
 export function trackEvent(name: AnalyticsEventName, params: EventParams = {}) {
   if (!canTrack() || !["page_view", "pricing_view", "begin_checkout"].includes(name)) return false;
   window.gtag!("event", name, { ...params, ...safePage(window.location.href, window.location.origin, document.referrer),
-    send_to: GA_MEASUREMENT_ID, ...(GA_MEASUREMENT_ID === TEST_GA_ID ? { debug_mode: true } : {}) });
+    send_to: GA_MEASUREMENT_ID });
   return true;
 }
 export function trackPageView(path: string) { return trackEvent("page_view", safePage(path, window.location.origin, document.referrer)); }
@@ -72,6 +74,33 @@ export function trackCheckout(checkout: { id?: string; url?: string; event?: Com
   if (stored || !trackEvent("begin_checkout", checkout.event)) return false;
   checkoutReported.add(checkout.id);
   try { window.localStorage.setItem(`flownana:checkout:${checkout.id}`, "1"); } catch { /* Memory fallback. */ }
+  return true;
+}
+export function trackAdsSignUp(
+  accountScope: string | null | undefined,
+  accountCreatedAt: string | undefined,
+  now = Date.now()
+): boolean {
+  if (!canTrack() || GA_MEASUREMENT_ID !== PRODUCTION_GA_ID) return false;
+  if (typeof accountScope !== "string" || !accountScope.trim()) return false;
+  if (typeof accountCreatedAt !== "string" || !accountCreatedAt.trim()) return false;
+  const createdAtMs = Date.parse(accountCreatedAt);
+  if (!Number.isFinite(createdAtMs)) return false;
+  const ageMs = now - createdAtMs;
+  if (ageMs < -60_000 || ageMs > ADS_SIGNUP_MAX_AGE_MS) return false;
+  if (adsSignUpReported.has(accountScope)) return false;
+  const storageKey = `flownana:ads-signup:${accountScope}`;
+  let stored = false;
+  try { stored = window.localStorage.getItem(storageKey) === "1"; } catch { /* Memory fallback. */ }
+  if (stored) {
+    adsSignUpReported.add(accountScope);
+    return false;
+  }
+  const envSendTo = process.env.NEXT_PUBLIC_GOOGLE_ADS_SIGNUP_SEND_TO;
+  const sendTo = isValidAdsSendTo(envSendTo) ? envSendTo : PRODUCTION_ADS_SIGNUP_SEND_TO;
+  window.gtag!("event", "conversion", { send_to: sendTo, transaction_id: accountScope });
+  adsSignUpReported.add(accountScope);
+  try { window.localStorage.setItem(storageKey, "1"); } catch { /* Memory fallback. */ }
   return true;
 }
 export function analyticsPreparationState(): "disabled" | "pending" | "denied" | "ready" {

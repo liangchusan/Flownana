@@ -1,7 +1,10 @@
 import { localizedRoute } from "./locales.ts";
 
 export const PRODUCTION_GA_ID = "G-2PTWF8DJE2";
-export const TEST_GA_ID = "G-RP4MTRCXT0";
+export const PRODUCTION_ADS_SIGNUP_SEND_TO = "AW-18437688352/be99CNjFqMkdEKCY49dE";
+export function isValidAdsSendTo(value: string | undefined): value is string {
+  return typeof value === "string" && /^AW-18437688352\/[A-Za-z0-9_-]+$/.test(value);
+}
 export const ANALYTICS_SESSION_HEADER = "x-flownana-analytics-session";
 export const ANALYTICS_COOKIE = "flownana_analytics";
 // A restrictive preference only. Its absence never creates analytics consent.
@@ -13,12 +16,10 @@ export const ANALYTICS_WITHDRAWAL_TIMEOUT_MS = 30_000;
 export type AnalyticsContext = { clientId: string; sessionId: number; capturedAt: number; measurementId: string; collectionBasis?: "explicit" | "regional_default"; collectionCountry?: string; withdrawalToken?: string };
 
 export function measurementIdForEnvironment(environment: string | undefined, id: string | undefined) {
-  const expected = environment === "production" ? PRODUCTION_GA_ID : TEST_GA_ID;
-  return id === expected ? id : null;
+  return environment === "production" && id === PRODUCTION_GA_ID ? id : null;
 }
 export function allowedAnalyticsHost(id: string, hostname: string) {
-  if (id === PRODUCTION_GA_ID) return ["flownana.com", "www.flownana.com"].includes(hostname);
-  return id === TEST_GA_ID && (hostname === "localhost" || hostname === "127.0.0.1" || hostname.endsWith(".vercel.app"));
+  return id === PRODUCTION_GA_ID && ["flownana.com", "www.flownana.com"].includes(hostname);
 }
 const CAMPAIGN_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "gclid", "gbraid", "wbraid", "gad_campaignid", "gad_source"] as const;
 const CLICK_KEYS = ["gclid", "gbraid", "wbraid"] as const;
