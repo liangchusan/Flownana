@@ -4,17 +4,17 @@
 产品及验收以 [PRODUCT](./docs/PRODUCT.md) 为准，UI 以 [DESIGN](./docs/DESIGN.md) 为准；
 目录地图见 [README](./README.md)，历史查阅见 [文档导航](./docs/README.md#历史资料)。
 
-## 台湾与日本每日预算新搜索系列配置（2026-12-10，已启用投放，日预算合计 US\$80/天）
+## 台湾与日本每日预算新搜索系列配置（2026-12-10，已启用投放，日预算合计 US\$40/天）
 
 - **共享否定词与转化目标核验**：
   - 在 Google Ads（`ocid=8524389270`）创建全局共享否定词表 `FN_Global_Negatives_Core`（`sharedSetId=12385749704`，40 个中/英/日/韩否定词），并挂载至全部 4 条新系列。
   - 核实账号转化目标：`Flownana (web) purchase`（`7826863367`，GA4 `purchase`）已是唯一主要转化操作；旧的未验证 `订阅`（`7753479250`）已为次要操作且未纳入账号默认目标。
 - **URL 模型预选支持**：`resolveInitialModelParameters`（[lib/generation-pricing.ts](./lib/generation-pricing.ts) / [media-workspace-page.tsx](./app/_components/media-workspace-page.tsx) / [media-creation-workspace.tsx](./components/blocks/media-creation-workspace.tsx)）支持 `?model=happywan` 等白名单参数，在保留全部归因参数与 `sessionStorage` 草稿恢复的前提下让广告直达预选模型。
-- **四条本地化、每日预算、仅桌面端搜索系列（均显示「符合条件」，账号有效日预算合计 US\$80.00/天）**：
-  - **`FN_TW_Search_ImageToVideo_02`**（ID `24616214861`）：台湾所在地、仅 Google 搜索、每日预算 US\$20/天、Manual CPC（ECPC 关）默认出价 US\$0.90、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/zh-TW/video`、9 个已验证关键词、12 标题 + 4 描述 RSA、3 条符合条件宣传信息（已移除 1 条被误判的 `免下載線上製作`）；另含独立广告组 **`TW_HappyWan_45s`**（ID `203360617632`，Max CPC US\$0.85，落地页 `/zh-TW/video?model=happywan`，6 个 `happywan` 词组/完全匹配词、10 标题 + 4 描述专属 45 秒/原生音轨 RSA、11 个组级开源/API 否定词）。
-  - **`FN_JP_Search_ImageToVideo_02`**（ID `24616246481`）：日本所在地、仅 Google 搜索、每日预算 US\$20/天、Manual CPC（ECPC 关）默认出价 US\$1.10、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/ja/video`、7 个已验证关键词、12 标题 + 4 描述 RSA、4 条符合条件宣传信息；另含独立广告组 **`JP_HappyWan_45s`**（ID `203056768055`，Max CPC US\$1.00，落地页 `/ja/video?model=happywan`，6 个 `happywan` 词组/完全匹配词、10 标题 + 4 描述专属 45 秒/原生音轨 RSA、11 个组级开源/API 否定词）。
-  - **`FN_TW_Search_NanoBanana3_01`**（ID `24611596788`，原 `FN_TWJP_Search_NanoBanana3_01` 拆分改名）：仅台湾所在地、仅 Google 搜索、每日预算 US\$20/天、Manual CPC（ECPC 关）默认出价 US\$0.80、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/zh-TW/image`、13 个关键词（含 `banana3` 词）、10 标题 + 4 描述繁体中文 RSA、4 条繁体中文宣传信息，挂载 `FN_Global_Negatives_Core`（40 词）及 21 个系列级否定词（含防水果/非 AI 词）。
-  - **`FN_JP_Search_NanoBanana3_01`**（ID `24623550898`）：仅日本所在地、仅 Google 搜索、每日预算 US\$20/天、Manual CPC（ECPC 关）默认出价 US\$0.90、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/ja/image`、12 个关键词（含 `banana3` 与 `ナノバナナ 3`）、10 标题 + 4 描述日文 RSA、4 条日文宣传信息，挂载 `FN_Global_Negatives_Core`（40 词）及 20 个系列级否定词。
+- **四条本地化、每日预算、仅桌面端搜索系列（均显示「符合条件」，账号有效日预算合计 US\$40.00/天）**：
+  - **`FN_TW_Search_ImageToVideo_02`**（ID `24616214861`）：台湾所在地、仅 Google 搜索、每日预算 US\$10/天、Manual CPC（ECPC 关）默认出价 US\$0.90、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/zh-TW/video`、9 个已验证关键词、12 标题 + 4 描述 RSA、3 条符合条件宣传信息（已移除 1 条被误判的 `免下載線上製作`）；另含独立广告组 **`TW_HappyWan_45s`**（ID `203360617632`，Max CPC US\$0.85，落地页 `/zh-TW/video?model=happywan`，6 个 `happywan` 词组/完全匹配词、10 标题 + 4 描述专属 45 秒/原生音轨 RSA、11 个组级开源/API 否定词）。
+  - **`FN_JP_Search_ImageToVideo_02`**（ID `24616246481`）：日本所在地、仅 Google 搜索、每日预算 US\$10/天、Manual CPC（ECPC 关）默认出价 US\$1.10、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/ja/video`、7 个已验证关键词、12 标题 + 4 描述 RSA、4 条符合条件宣传信息；另含独立广告组 **`JP_HappyWan_45s`**（ID `203056768055`，Max CPC US\$1.00，落地页 `/ja/video?model=happywan`，6 个 `happywan` 词组/完全匹配词、10 标题 + 4 描述专属 45 秒/原生音轨 RSA、11 个组级开源/API 否定词）。
+  - **`FN_TW_Search_NanoBanana3_01`**（ID `24611596788`，原 `FN_TWJP_Search_NanoBanana3_01` 拆分改名）：仅台湾所在地、仅 Google 搜索、每日预算 US\$10/天、Manual CPC（ECPC 关）默认出价 US\$0.80、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/zh-TW/image`、13 个关键词（含 `banana3` 词）、10 标题 + 4 描述繁体中文 RSA、4 条繁体中文宣传信息，挂载 `FN_Global_Negatives_Core`（40 词）及 21 个系列级否定词（含防水果/非 AI 词）。
+  - **`FN_JP_Search_NanoBanana3_01`**（ID `24623550898`）：仅日本所在地、仅 Google 搜索、每日预算 US\$10/天、Manual CPC（ECPC 关）默认出价 US\$0.90、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/ja/image`、12 个关键词（含 `banana3` 与 `ナノバナナ 3`）、10 标题 + 4 描述日文 RSA、4 条日文宣传信息，挂载 `FN_Global_Negatives_Core`（40 词）及 20 个系列级否定词。
 - **服务端归因白名单同步**：`lib/signup-campaign.ts` 的 `SEARCH_CAMPAIGNS` 已同步 `24616214861`、`24616246481`、`24611596788` 与 `24623550898`，保障四条新系列点击注册后正常写入 `SignupCampaign`。
 
 ## 模型升级：Nano Banana 3、Kling Image 4.0、HappyWan、Seedance 2.5 Flash、Gemini Omni 1.2 Flash、Kling 4.0 Flash（2026-12-10，已上线）
@@ -337,5 +337,7 @@
   对应变量模板和测试站手册。GA4 仅在正式环境使用正式衡量 ID，浏览器校验两个正式域名；
   Stripe 账单仅走正式环境的 Live 路径。现有正式事件、结账开关和历史账单约束保持一致。
   自动化测试使用本地隔离数据库和模拟传输验证正式规则。此次源码清理未发布。
+  常规测试 533 通过、19 跳过、0 失败；在 UTC 的临时 PostgreSQL 重放 20 个迁移，
+  受影响的数据库测试 47 项全部通过。类型检查、lint（12 条既有警告）、设计检查和本地构建通过。
 - 真实凭据只存获批准的 .env* / 平台变量，不写入代码或文档；早期 Git 旧凭据已轮换/撤销。
   GitHub 同步已恢复；临时日志和本机忽略目录不能作为远端备份。
