@@ -46,7 +46,7 @@ test("a failed entitlement read preserves the paid draft until a successful acco
   const render = async () => {
     for (let i = 0; i < 10; i++) {
       cursor = 0; changed = false; effects = [];
-      form({ initialPrompt: "Preserve this draft", initialParameters: { model: "Gemini Omni 1.1 Flash", resolution: "1080P", duration: 4, aspectRatio: "16:9" },
+      form({ initialPrompt: "Preserve this draft", initialParameters: { model: "Gemini Omni 1.2 Flash", resolution: "1080P", duration: 4, aspectRatio: "16:9" },
         variant: "composer", onGenerate() {}, onParametersChange });
       for (const effect of effects) effect();
       await Promise.resolve();

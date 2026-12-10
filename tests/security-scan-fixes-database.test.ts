@@ -41,14 +41,14 @@ test("scan fixes: entitlement admission and acknowledged consent withdrawal", { 
       calls++;
       return Response.json({ code: 200, data: { taskId: `fixture_${randomUUID()}` } });
     });
-    for (const [plan, active, model, allowed] of [
-      [null, true, "geminiomni11_720_4", true],
-      [null, true, "geminiomni11_1080_4", false],
-      ["starter", true, "geminiomni11_1080_4", false],
-      ["pro", true, "geminiomni11_1080_4", true],
-      ["max", true, "geminiomni11_1080_4", true],
-      ["pro", false, "geminiomni11_1080_4", false],
-      ["max", true, "geminiomni11_4k_4", false],
+    for (const [plan, active, model, allowed, expectedCredits] of [
+      [null, true, "geminiomni12_720_4", true, 7],
+      [null, true, "geminiomni12_1080_4", false, 8],
+      ["starter", true, "geminiomni12_1080_4", false, 8],
+      ["pro", true, "geminiomni12_1080_4", true, 8],
+      ["max", true, "geminiomni12_1080_4", true, 8],
+      ["pro", false, "geminiomni12_1080_4", false, 8],
+      ["max", true, "geminiomni12_4k_4", false, 18],
     ] as const) {
       const f = await fixture();
       try {
@@ -67,7 +67,7 @@ test("scan fixes: entitlement admission and acknowledged consent withdrawal", { 
         assert.equal(response.status, allowed ? 200 : 403, `${plan ?? "free"}/${active}/${model}`);
         assert.equal(calls - before, allowed ? 1 : 0);
         assert.equal(await db.generation.count({ where: { userId: f.user.id } }), allowed ? 1 : 0);
-        assert.equal((await db.creditBatch.findUniqueOrThrow({ where: { id: f.batch.id } })).remaining, allowed ? 987 : 1000);
+        assert.equal((await db.creditBatch.findUniqueOrThrow({ where: { id: f.batch.id } })).remaining, allowed ? 1000 - expectedCredits : 1000);
         if (!allowed) assert.equal((await response.json()).errorCode, "resolution_not_allowed");
       } finally { await f.cleanup(); }
     }

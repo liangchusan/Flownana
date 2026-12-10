@@ -24,7 +24,7 @@ import {
   type ImageModelOptionId,
   type ImageResolutionKey,
 } from "@/lib/generation-pricing";
-import { getImageAspectRatios, getImagePromptMinLength, IMAGE_PROMPT_MAX_LENGTH } from "@/lib/image-model-capabilities";
+import { getImageAspectRatios, getImagePromptMinLength, IMAGE_PROMPT_MAX_LENGTH, imageReferencePromptIssue } from "@/lib/image-model-capabilities";
 import { getGenerationErrorDisplay } from "@/lib/generation-errors";
 import { GENERATION_STATUS_UNAVAILABLE, isConfirmedGenerationFailure } from "@/lib/generation-request-state";
 import { useToast } from "@/components/blocks/app-toast-provider";
@@ -162,6 +162,7 @@ export function GenerateForm({
   const currentModelLabel = imageModels.find((m) => m.id === model)?.label ?? model;
   const inputCapabilities = useMemo(() => getImageInputCapabilities(model), [model]);
   const imagesOverLimit = uploadedImages.length > inputCapabilities.maxImages;
+  const referencePromptIssue = imageReferencePromptIssue(model, prompt, uploadedImages.length);
   const initialImagesKey = initialImages?.join("\u0000");
 
   const updatePrompt = (value: string) => {
@@ -211,7 +212,9 @@ export function GenerateForm({
   }, [aspectRatio, currentModelLabel, outputCount, resolution, hasResolution, unavailableModel]);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    accept: { "image/*": [".png", ".jpg", ".jpeg", ".webp"] },
+    accept: inputCapabilities.imageContentTypes?.includes("image/webp")
+      ? { "image/*": [".png", ".jpg", ".jpeg", ".webp"] }
+      : { "image/jpeg": [".jpg", ".jpeg"], "image/png": [".png"] },
     maxFiles: inputCapabilities.maxImages,
     maxSize: inputCapabilities.maxImageBytes,
     onDrop: async (files) => {
@@ -250,7 +253,7 @@ export function GenerateForm({
       await signInForCurrentEnvironment();
       return;
     }
-    if (unavailableModel || submissionBlocked || imagesOverLimit || !creditsCost || (prompt.trim().length > IMAGE_PROMPT_MAX_LENGTH || prompt.trim().length < getImagePromptMinLength(model)) || !ratioOptions.includes(aspectRatio) || (hasResolution && !resolutionOptions.includes(resolution))) return;
+    if (unavailableModel || submissionBlocked || imagesOverLimit || !!referencePromptIssue || !creditsCost || (prompt.trim().length > IMAGE_PROMPT_MAX_LENGTH || prompt.trim().length < getImagePromptMinLength(model)) || !ratioOptions.includes(aspectRatio) || (hasResolution && !resolutionOptions.includes(resolution))) return;
     if (!prompt.trim()) {
       const display = getGenerationErrorDisplay(
         { errorCode: "prompt_required" },
@@ -394,7 +397,7 @@ export function GenerateForm({
     }
   };
 
-  const settingsControl = <GenerationSettings placement={menuPlacement} models={imageModels} model={unavailableModel || model} onModel={v => { setUnavailableModel(""); setModel(v as ImageModelOptionId); }} ratios={ratioOptions} ratio={aspectRatio} onRatio={setAspectRatio} resolutions={resolutionOptions} resolution={resolution} onResolution={v => setResolution(v as ImageResolutionKey)} count={outputCount} onCount={setOutputCount} notice={unavailableModel ? t("{model} is no longer available. Choose an available model to recheck settings and price.", { model: unavailableModel }) : settingsNotice} />;
+  const settingsControl = <GenerationSettings placement={menuPlacement} models={imageModels} model={unavailableModel || model} onModel={v => { setUnavailableModel(""); setModel(v as ImageModelOptionId); }} ratios={ratioOptions} ratio={aspectRatio} onRatio={setAspectRatio} resolutions={resolutionOptions} resolution={resolution} onResolution={v => setResolution(v as ImageResolutionKey)} count={outputCount} onCount={setOutputCount} notice={[unavailableModel ? t("{model} is no longer available. Choose an available model to recheck settings and price.", { model: unavailableModel }) : settingsNotice, referencePromptIssue && t(referencePromptIssue), model === "kling-image-4-0" ? t("Use @image_1, @image_2 to refer to numbered reference images. JPEG and PNG only.") : ""].filter(Boolean).join(" ")} />;
 
   if (variant === "composer") {
     return (
@@ -412,7 +415,7 @@ export function GenerateForm({
         <div className="flex min-h-12 items-start gap-1 border-t border-border pt-2">
           {toolbarLeading}
           {settingsControl}
-          <Button type="button" onClick={handleGenerate} disabled={!!unavailableModel || !creditsCost || (prompt.trim().length > IMAGE_PROMPT_MAX_LENGTH || prompt.trim().length < getImagePromptMinLength(model)) || generationLimitReached || !prompt.trim() || submissionBlocked || imagesOverLimit} className="ml-auto h-10 gap-2 px-4">
+          <Button type="button" onClick={handleGenerate} disabled={!!unavailableModel || !!referencePromptIssue || !creditsCost || (prompt.trim().length > IMAGE_PROMPT_MAX_LENGTH || prompt.trim().length < getImagePromptMinLength(model)) || generationLimitReached || !prompt.trim() || submissionBlocked || imagesOverLimit} className="ml-auto h-10 gap-2 px-4">
             <span>{unavailableModel ? t("Choose a model") : creditsCost ? t("{count} credits", { count: creditsCost * outputCount }) : needsReferenceForPricing ? t("Add a reference image") : t("Temporarily unavailable")}</span><Send className="h-4 w-4" />
           </Button>
         </div>
@@ -469,7 +472,7 @@ export function GenerateForm({
 
         <Button
           onClick={handleGenerate}
-          disabled={!!unavailableModel || !creditsCost || (prompt.trim().length > IMAGE_PROMPT_MAX_LENGTH || prompt.trim().length < getImagePromptMinLength(model)) || generationLimitReached || !prompt.trim() || imagesOverLimit}
+          disabled={!!unavailableModel || !!referencePromptIssue || !creditsCost || (prompt.trim().length > IMAGE_PROMPT_MAX_LENGTH || prompt.trim().length < getImagePromptMinLength(model)) || generationLimitReached || !prompt.trim() || imagesOverLimit}
           className="w-full"
           size="lg"
         >

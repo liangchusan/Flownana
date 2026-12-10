@@ -1,11 +1,12 @@
 # Flownana 产品文档
 
 状态：当前产品事实来源
-最近发布核对：2026-11-06（GPT Image 2.6 替换 2.5、Kling 4.0 首版）；2026-12-09 待发布升级见 §12.1
+最近发布核对：2026-11-06（GPT Image 2.6 替换 2.5、Kling 4.0 首版）；2026-12-09 已上线升级见 §12.1；2026-12-09 待发布模型升级（Nano Banana 3 替换 2.1、新增 Kling Image 4.0、HappyWan 替换 Wan 3.0 Video、Seedance 2.5 Flash 替换 2.0 Mini、Gemini Omni 1.2 Flash 替换 1.1 Flash、新增 Kling 4.0 Flash）见 §6.5、§6.6、§7.4、§7.5
 
 本文档定义 Flownana 当前已经确认的产品行为。第 6.4、7.3 节为 2026-11-06
-已批准并发布生产的模型调整；第 12.1 节为 2026-12-09 用户批准的统计、告警、
-日志、弹窗与后台恢复调整。大型功能在开发前必须先更新
+已批准并发布生产的模型调整；第 12.1 节为 2026-12-09 用户批准并上线的统计、告警、
+日志、弹窗与后台恢复调整；第 6.5、6.6、7.4、7.5 节为 2026-12-09 用户批准本地开发与验证的
+图片及视频模型调整方案。大型功能在开发前必须先更新
 本文档并确认范围；符合既有规则的小功能可以直接开发。本文档只描述当前
 状态，不维护流水账式变更记录，历史版本由 Git 保存。
 
@@ -240,15 +241,18 @@ Flownana 是一个 0→1 的 AI 媒体生成产品，当前重点是快速上线
 
 | 模型 | 模式 | 输入 | 分辨率与平台积分（每输出） |
 | --- | --- | --- | --- |
-| Nano Banana 2.1 | 文生图、图生图 | 最多 10 张，单张 20 MB | 1K：1，2K：2，4K：3 |
+| Nano Banana 3 | 文生图、图生图 | 最多 14 张，单张 20 MB | 1K：1，2K：2，4K：3 |
 | Grok Imagine Image 2.0 | 文生图、图生图 | 最多 5 张，单张 20 MB | 无分辨率控件；1 积分 |
 | GPT Image 2.6 Flare | 文生图、图生图 | 最多 16 张，单张 20 MB | 1K：2，2K：3，4K：5 |
 | GPT Image 2.6 Sunburst | 文生图、图生图 | 最多 16 张，单张 20 MB | 1K：2，2K：3，4K：5 |
+| Kling Image 4.0 | 文生图、图生图 | 最多 10 张，仅 JPEG/PNG，单张 20 MB（`@image_1` 编号引用） | 2K：3–5，4K：5–7（随参考图数换算） |
 
 图片比例采用第 22 节七项白名单与模型能力交集；Grok 文生图仅 1:1、16:9、9:16，
-编辑额外支持 Auto。其余三个在售模型提供七项。输入格式 JPEG/PNG/WebP，Prompt
-非空且最多 5000 字符。GPT Image 2、Nano Banana 2、Qwen Image 3.0 Pro、Seedream
-5.0 Pro 已获下线授权，历史规则保留用于既有任务；新生成范围以第 6.4 节为准（已发布）。
+编辑额外支持 Auto。其余四个在售模型提供七项。输入格式除 Kling Image 4.0 仅支持
+JPEG/PNG 外，其余支持 JPEG/PNG/WebP；Prompt 非空且最多 5000 字符。GPT Image 2、
+GPT Image 2.5、Nano Banana 2、Nano Banana 2.1、Qwen Image 3.0 Pro、Seedream 5.0 Pro
+已获下线授权，历史规则保留用于既有任务；当前新生成范围以第 6.5、6.6 节为准
+（本地开发与验证阶段，未授权生产发布）。
 
 只有结果已经保存到 Flownana 自有存储后，任务才能被视为成功。存储失败
 必须让任务失败并退款，不能静默保存短期 Provider URL。
@@ -473,6 +477,129 @@ KIE 官方名称、所有参数及价格。本节覆盖第 6、18、21、22 节�
 6. 真实出图、输出尺寸、参考效果、Token 用量与 KIE 账单分别人工验收；
    本次未调用付费生成。生产部署已单独批准并完成，真实付费验收仍待执行。
 
+### 6.5 已批准本地开发：Nano Banana 3 替换 2.1（2026-12-09）
+
+用户请求上线 [Nano Banana 3](https://kie.ai/nano-banana-3) 并下线 Nano Banana 2.1，
+已确认首版仅开放 1K/2K/4K 并授权同步更新本文档及开展本地开发与验证（不含生产部署）。
+本节覆盖第 6、18、21、22 节中涉及 Nano Banana 2.1 与图片默认模型的冲突规则。
+
+#### 模型范围、合同与默认值
+
+核对日期：2026-12-09。来源：[KIE 模型页](https://kie.ai/nano-banana-3)、
+[OpenAPI 文档](https://docs.kie.ai/market/google/nano-banana-3.md)。
+
+- 新图片生成保留四项并按此顺序显示：`Nano Banana 3`、`Grok Imagine Image 2.0`、
+  `GPT Image 2.6 Flare`、`GPT Image 2.6 Sunburst`。
+- 直接图片创作默认模型从 `Nano Banana 2.1` 改为 `Nano Banana 3`（1K、1:1、1 张）；
+  Agent 默认（`GPT Image 2.6 Flare`）与模板默认（`GPT Image 2.6 Sunburst`）保持不变。
+
+| 项目 | 已确认首版合同 |
+| --- | --- |
+| 展示名称 / 平台 ID | `Nano Banana 3` / `nano-banana-3` |
+| Provider | 文生图、图生图均使用 `nano-banana-3`，沿用 KIE Market `createTask` / `recordInfo` |
+| 请求字段 | `prompt`、`aspect_ratio`、`resolution` 及可选 `image_input`（文生图不传，图生图按顺序传数组）；不发送上游已移除的 `output_format`，也不发送未开放的 `background` |
+| 输出格式 | 沿用上游默认行为（`background` 默认 `auto`，通常返回 JPEG），由存储层按实际响应 `Content-Type` 与 URL 扩展名持久化到自有存储 |
+| 参考图 | 最多 14 张，JPEG/PNG/WebP；单张沿用平台 20 MB 上限（上传与 Assets 一致），不扩至上游 50 MB |
+| 比例 | `Auto`、`21:9`、`16:9`、`4:3`、`1:1`、`3:4`、`9:16`（七项白名单全部受上游支持） |
+| 分辨率 | `1K`、`2K`、`4K`（默认 `1K`）；首版不开放上游 `8K`（避免超出站内白名单及 8000px / 6400 万像素参考图安全上限） |
+| Prompt / 数量 | 沿用平台非空且最多 5000 字符；每次 1–4 个独立计费输出、五输出并发 |
+| 英文简介 | `Create and edit with up to fourteen reference images, from 1K to 4K.` |
+
+- 首版明确不接入：`8K` 分辨率、`Nano Banana 3 Layer Decomposition`（独立 Provider ID
+  `nano-banana-3-layer-decomposition`）、`background` 透明底控件以及上游 OpenAPI 未开放的
+  SVG、Mask 局部编辑、视频输入或升分辨率工具。
+- 本轮不改变视频模型、套餐订阅、数据库结构、媒体生命周期或第 12 节核心 GA4 事件含义。
+
+#### 平台定价与核对边界
+
+| 分辨率 | KIE 模型页积分 / USD | Flownana 每输出积分 |
+| --- | --- | --- |
+| 1K | 4 / \$0.020 | 1 |
+| 2K | 6 / \$0.030 | 2 |
+| 4K | 9 / \$0.045 | 3 |
+
+- 沿用图片换算规则 `Math.round(KIE 积分 × 0.3)`，先按单输出取整，再乘输出张数（1–4 张）；
+  文生图与图生图同价，不随参考图数量加价，不把充值赠送用于压低标准定价。
+- 说明：2026-12-09 核对独立 Pricing 页 `https://kie.ai/pricing` 时触发 KIE 区域限制页
+  （`https://kie.ai/block`），未完成独立 Pricing 表交叉核对；实际单价与账单须在真实调用时核验。
+
+#### 下线兼容与验收要求
+
+- `Nano Banana 2.1`（`nano-banana-2-1`）从 Home、Image、Agent 模型菜单及服务端可用列表移除；
+  任何旧页面、伪造请求或旧 Agent 报价发起的 `nano-banana-2-1` 新生成均在扣费前拒绝。
+- 保留 `nano-banana-2-1` 历史元数据、既有作品真实名称/规格/积分及预览、下载、删除、`@` 引用能力；
+  已受理在途任务继续按原 Provider 通路完成持久化、结算或退款。
+- 旧草稿、Reprompt 或旧 Agent 报价引用 `Nano Banana 2.1` 时，保留 Prompt、附件与可恢复参数，
+  提示模型已下线并要求用户选择在售模型后重新校验与核价，不得静默改写为 `Nano Banana 3`。
+- 验收覆盖：
+  1. Home/Image/Agent 菜单首次打开、关闭重开、刷新与切模式均仅显示四项且首位为 `Nano Banana 3`，默认 1K / 1:1 / 1 张。
+  2. 请求合同校验 `nano-banana-3` 字段白名单（无 `output_format` / `background`）、七项比例（含 `21:9` 与 `Auto`）、
+     1K/2K/4K（拒绝 `8K`）、0/1/14/15 张参考图与 20 MB/格式/Prompt 边界。
+  3. 1K/2K/4K 与 1/4 输出显示积分、Agent 报价、服务端扣费及失败退款一致；`nano-banana-2-1` 与未知模型在扣费前拒绝。
+  4. 历史 `nano-banana-2-1` 作品元数据与在途任务结算不回归；旧草稿/Reprompt/旧报价不静默切换。
+  5. 桌面 1440px、平板 768px、手机 390px 检查四语界面（至少核对英文与本地化词条）及菜单交互，
+     运行 `npx tsc --noEmit`、`npm run test`、`npm run lint`、`npm run design:check` 与 `npm run build`。
+  6. 真实 Provider 出图（含 JPEG 输出持久化与 14 图参考）、实际账单与独立 Pricing 表核对单列为手动验收项，
+     未实测不得宣称通过；生产发布须另行获得明确授权。
+
+### 6.6 已批准本地开发：Kling Image 4.0 接入（2026-12-09）
+
+用户请求上线 [Kling Image 4.0](https://kie.ai/kling-image-4-0) 并提供 KIE 模型页 `Image` 模式
+实时价格截图，已确认按既有公式随参考图数量换算积分、首版仅开放 `2K / 4K` 标准出图并授权同步
+更新本文档及开展本地开发与验证（不含生产部署）。本节补充第 6、18、21、22 节，在售图片模型由
+4 项增至 5 项。
+
+#### 模型范围、合同与默认值
+
+核对日期：2026-12-09。来源：用户提供的 [KIE 模型页](https://kie.ai/kling-image-4-0?model=kling-4-0%2Fimage)
+截图、[OpenAPI 文档](https://docs.kie.ai/market/kling-4-0/image.md)。
+
+- 新图片生成按顺序提供五项：`Nano Banana 3`、`Grok Imagine Image 2.0`、`GPT Image 2.6 Flare`、
+  `GPT Image 2.6 Sunburst`、`Kling Image 4.0`。
+- 直接图片默认模型仍为 `Nano Banana 3`（1K、1:1、1 张）；Agent 默认（`GPT Image 2.6 Flare`）
+  与模板默认（`GPT Image 2.6 Sunburst`）保持不变。
+
+| 项目 | 已确认首版合同 |
+| --- | --- |
+| 展示名称 / 平台 ID | `Kling Image 4.0` / `kling-image-4-0` |
+| Provider | 文生图、图生图均使用 `kling-4-0/image`，沿用 KIE Market `createTask` / `recordInfo` |
+| 请求字段 | `prompt`、`mode: "default"`、`resolution`（小写 `2k` / `4k`）、`aspect_ratio`、`count: 1` 及可选 `image_urls`（文生图不传，图生图按顺序传数组）；不发送 `output_format` 与 `elements` |
+| 输出格式 | 上游 `2k` / `4k` 通常返回 PNG，由存储层按实际响应 `Content-Type` 持久化到自有存储 |
+| 参考图 | 最多 10 张，**仅 JPEG / PNG**（不支持 WebP），单张 20 MB（上传与 Assets 一致）；显示 `@image_1`… 编号并在提交/扣费前校验所有 `@` 引用均匹配已附加编号 |
+| 比例 | `Auto`、`21:9`、`16:9`、`4:3`、`1:1`、`3:4`、`9:16`（七项白名单全部受上游支持） |
+| 分辨率 | `2K`、`4K`（默认 `2K`；上游无 `1K`，首版不开放 `8K`） |
+| Prompt / 数量 | 沿用平台非空且最多 5000 字符；每次 1–4 个独立计费输出（每个输出发 `count: 1` 独立任务）、五输出并发 |
+| 英文简介 | `Create 2K–4K images with up to ten numbered image references.` |
+
+- 首版明确不接入：`8K` 分辨率、`mode: "series"` 组图模式、`elements` 多视角主体，以及独立长图接口
+  `kling-4-0/long-image`（电商详情页/网页长图）。
+- 本轮不改变视频模型、套餐订阅、数据库结构、媒体生命周期或第 12 节核心 GA4 事件含义。
+
+#### 平台定价（已按截图核实并确认）
+
+来源：用户提供的 `kie.ai/kling-image-4-0?model=kling-4-0%2Fimage` 实时定价截图：
+`2K` = `11.3` KIE 积分（\$0.0565），`4K` = `17` KIE 积分（\$0.085），每张参考图加 `0.5` KIE 积分
+（\$0.0025）。沿用既有公式 `Math.round((基础成本 + 0.5 × 参考图数) × 0.3)`，单输出取整后再乘输出张数（1–4 张），
+充值赠送不用于压低标准定价：
+
+| 分辨率 | 0 张参考图 | 1–2 张参考图 | 3–7 张参考图 | 8–9 张参考图 | 10 张参考图 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2K（基础 11.3） | 3 | 4 | 4 | 5 | 5 |
+| 4K（基础 17） | 5 | 5 | 6 | 6 | 7 |
+
+#### 验收要求
+
+1. Home/Image/Agent 菜单首次打开、关闭重开、刷新与切模式均显示五项，末位为 `Kling Image 4.0`；
+   切至该模型时分辨率仅展示 `2K / 4K`（从 `1K` 模型切换自动切至 `2K` 并提示），七项比例齐全。
+2. 请求合同校验 `kling-4-0/image`、`mode: "default"`、`count: 1`、小写 `2k` / `4k`、无 `output_format` / `elements`；
+   拒绝 `1K` / `8K`、11 张参考图、WebP 格式与未声明的 `@` 引用（如 `@image_2` 无第 2 张图、`@Hero`、邮箱等），全部在扣费前拦截。
+3. 核对 `2K` 与 `4K` 在 0–10 张参考图及 1/4 输出下的前端显示、Agent 报价与服务端扣费一致；失败输出按原规则退款。
+4. Composer 与 Agent 确认卡在选中 `Kling Image 4.0` 且有参考图时显示 `@image_1`… 编号徽章。
+5. 桌面 1440px、平板 768px、手机 390px 检查长列表滚动、参数面板与多语言译文，运行
+   `npx tsc --noEmit`、`npm run test`、`npm run lint`、`npm run design:check` 与 `npm run build`。
+6. 真实 Provider 出图（文生图、多图 `@image_1` 编辑、实际输出尺寸与 KIE 账单核对）单列为手动验收项，
+   未实测不得宣称通过；生产发布须另行获得明确授权。
+
 ## 7. 视频生成
 
 视频请求每次生成一个输出。生成前必须显示已批准的模型积分价格。KIE 模型
@@ -481,12 +608,13 @@ KIE 官方名称、所有参数及价格。本节覆盖第 6、18、21、22 节�
 
 | 模型 | 输出选项 | 已批准的参考输入 |
 | --- | --- | --- |
-| Seedance 2.0 Mini | 480P/720P；4–15 秒 | 最多 9 图、3 视频、3 音频 |
-| Gemini Omni 1.1 Flash | 720P/1080P/4K；4/6/8/10 秒；16:9/9:16 | 最多 7 图，单张 10 MB |
-| Wan 3.0 Video | 480P/720P/1080P；2–30 秒 | 最多 10 图、1 视频、1 音频；带视频时输出最长 15 秒 |
+| Seedance 2.5 Flash | 480P/720P；4–30 秒 | 最多 10 图、3 视频、3 音频；详见 7.5（本地开发与验证） |
+| Gemini Omni 1.2 Flash | 720P/1080P/4K；3–15 秒；Auto/16:9/9:16 | 最多 6 图，单张 20 MB；详见 7.5（本地开发与验证） |
+| HappyWan | 480P/720P/1080P；2–45 秒 | 最多 10 图、1 视频、1 音频；详见 7.4（本地开发与验证） |
 | MiniMax H3 (Hailuo-03) | 720P 档（实际768P）；4–15 秒 | 可选首帧、尾帧，最多 2 图 |
 | Grok Imagine Video 1.5 | 480P/720P；1–15 秒 | 必须且仅 1 图；比例跟随输入图片 |
 | Kling 4.0 | 720P/1080P；3–30 秒 | 最多 10 图、5 视频，视频合计≤30 秒；详见 7.3（已发布） |
+| Kling 4.0 Flash | 720P；3–20 秒 | 最多 10 图、5 视频，视频合计≤20 秒；详见 7.5（本地开发与验证） |
 
 用户可见比例只允许 `Auto`、`16:9`、`9:16`、`1:1`、`4:3`、
 `3:4`、`21:9`；分辨率只允许 `480P`、`720P`、`1080P`、`4K`。界面只能显示当前模型真正支持的值。
@@ -494,9 +622,9 @@ KIE 官方名称、所有参数及价格。本节覆盖第 6、18、21、22 节�
 模型特定规则：
 
 - MiniMax 与 Grok 的当前单图通路跟随输入图片比例；HappyHorse 仅保留历史兼容。
-- Seedance 和 Wan 把 Auto 映射为各自安全的自适应值。
+- Seedance 和 HappyWan（及历史 Wan 3.0）把 Auto 映射为各自安全的自适应值。
 - Gemini 始终发送其要求的 16:9 或 9:16。
-- Wan 带参考视频时，输出最长 15 秒。
+- Wan 3.0 Video 已获下线授权（由 HappyWan 替换，见 7.4），历史规则保留用于既有任务；HappyWan 开放 2–45 秒且不设 15 秒参考视频输出截断。
 - Gemini 的源视频、上传音频和 Character ID 在定价和 Provider ID 方案获批
   前不进入 P0。
 - 视频任务等待超过 45 分钟后标记超时并退款。
@@ -664,6 +792,111 @@ KIE 官方名称、所有参数及价格。本节覆盖第 6、18、21、22 节�
    真实输出时长/尺寸/音轨、参考效果、下载及 KIE 实际消耗需人工验收，与 Mock 分开记录。
 6. 不迁移数据库，不调整其他模型、套餐或 GA4 含义，不新增回调基础设施；
    未执行付费生成，生产发布已单独批准并完成。
+
+### 7.4 已批准本地开发：HappyWan 替换 Wan 3.0 Video（2026-12-09）
+
+用户请求上线 [HappyWan](https://kie.ai/happywan)，并提供 KIE 模型页 `HappyWan` 模式实时
+价格截图，已明确确认展示名称为 `HappyWan`、输出时长开放 `2–45 秒` 并直接替换 `Wan 3.0 Video`。
+本节覆盖第 7、18、21、22 节中涉及 `Wan 3.0 Video` 的冲突规则（不含生产部署）。
+
+#### 模型范围、合同与默认值
+
+核对日期：2026-12-09。来源：用户提供的 [KIE 模型页](https://kie.ai/happywan) 截图、
+[OpenAPI 文档](https://docs.kie.ai/market/happywan/video.md)。
+
+- 新视频生成仍保留六项并按此顺序显示：`Seedance 2.0 Mini`、`Gemini Omni 1.1 Flash`、
+  `HappyWan`（替换原 `Wan 3.0 Video` 位置）、`MiniMax H3 (Hailuo-03)`、
+  `Grok Imagine Video 1.5`、`Kling 4.0`。
+- 视频默认模型仍为 `Seedance 2.0 Mini`；Agent 默认（`Seedance 2.0 Mini`、720P、5 秒、有声、
+  1 输出）不变，但 Agent 提案时长上限同步放宽至 45 秒以支持 `HappyWan`。
+
+| 项目 | 已确认首版合同 |
+| --- | --- |
+| 展示名称 / 平台选项 ID | `HappyWan` / `happywan_{480\|720\|1080}_{2..45}`（独立 ID，不复用 `wan30_*`） |
+| Provider | `happywan/video`（标准版），沿用 KIE Market `createTask` / `recordInfo` |
+| 分辨率 | `480P`、`720P`、`1080P`（大写；遵循现有套餐分辨率权益：Starter/免费最高 720P，Pro/Max 最高 1080P） |
+| 比例 | `Auto`（映射上游 `adaptive`）、`21:9`、`16:9`、`4:3`、`1:1`、`3:4`、`9:16`（七项白名单全部支持） |
+| 时长 | 整数 `2–45` 秒（不发送 `-1` 自动时长，保证扣费前确定报价）；带参考视频时不设 15 秒截断，要求输出与输入视频合计 ≤ 90 秒 |
+| 声音与安全 | 默认有声（`audio: true`），支持 Agent 按用户明确要求关闭声音（`audio: false`）；`nsfw_checker: true` |
+| 参考输入 | 1–2 图且无视频/音频时使用 `first_frame_url` / `last_frame_url`；否则使用互斥的多模态 `reference_image_urls` / `reference_video_urls` / `reference_audio_urls`。首版上限：最多 10 图（JPEG/PNG/WebP、单张 20 MB、240–8000px、比例 1:8–8:1）、1 视频（MP4/MOV、50 MB、2–15 秒）、1 音频（MP3/WAV、15 MB、2–15 秒） |
+| Prompt / 数量 | 沿用平台非空且最多 5000 字符；每次 1 个输出、五输出并发、45 分钟超时 |
+| 英文简介 | `Generate 2–45 second videos with image, video and audio references.` |
+
+- 首版明确不接入：`HappyWan Prime`（`happywan/video-prime`）、`duration: -1`、`reference_task_type: edit/extend`、
+  `return_last_frame` 与 `mov` 输出格式；维持上游默认 `mp4`。
+- 本轮不改变套餐、数据库结构、媒体生命周期或第 12 节核心 GA4 事件含义。
+
+#### 已批准计价
+
+来源：用户提供的 `kie.ai/happywan` 实时价格截图：
+`480P` = `10` KIE 积分/秒（\$0.05/s）、`720P` = `20` KIE 积分/秒（\$0.10/s）、
+`1080P` = `40` KIE 积分/秒（\$0.20/s）；带参考视频时，参考视频时长按同分辨率费率一并计入。
+沿用既有视频换算 `Math.round(费率 × 计费秒 × 0.2)`（计费秒 = 输出时长 + 已核实的参考视频合计时长，
+不计入充值赠送）：
+
+| 分辨率 | KIE 积分 / 计费秒 | Flownana 积分 / 计费秒 | 无视频 5 秒示例 | 无视频 45 秒示例 |
+| --- | ---: | ---: | ---: | ---: |
+| 480P | 10 | 2 | 10 | 90 |
+| 720P | 20 | 4 | 20 | 180 |
+| 1080P | 40 | 8 | 40 | 360 |
+
+#### 下线兼容与验收要求
+
+- `Wan 3.0 Video`（`wan30_*`）从 Home、Video、Agent 菜单及服务端可用集合移除；任何旧页面、伪造请求或
+  旧 Agent 报价发起的新生成均在扣费前拒绝。
+- 保留 `wan30_*` 历史元数据、既有作品真实名称/规格/积分，以及已受理在途任务的原 Provider 轮询、
+  持久化、结算与退款能力。旧草稿、Reprompt 或旧报价引用 `Wan 3.0 Video` 时保留内容并提示已下线，
+  要求用户重选在售模型后重新核价与确认。
+- 验收覆盖：
+  1. Home/Video/Agent 菜单首次打开、关闭重开、刷新与切模式均显示六项且第 3 项为 `HappyWan`、无 `Wan 3.0 Video`；
+     分辨率受套餐权益限制（匿名/Starter 仅 480P/720P，Pro/Max 可见 1080P），时长滑块支持 2–45 秒，七项比例齐全。
+  2. 请求合同校验 `happywan/video`、`480P/720P/1080P`、`adaptive` 与固定比例、2–45 秒、`audio`、`nsfw_checker: true`、
+     首尾帧与多模态数组互斥；拒绝 `wan30_*`、非法分辨率/时长、越权 1080P 与超限参考素材。
+  3. 核对无视频与带小数时长参考视频的计价、Agent 45 秒提案与静音请求、以及 `wan30_*` 历史详情与轮询兼容。
+  4. 桌面 1440px、平板 768px、手机 390px 检查三语/繁中译文与面板交互，运行
+     `npx tsc --noEmit`、`npm run test`、`npm run lint`、`npm run design:check` 与 `npm run build`。
+  5. 真实 Provider 出片（含 45 秒长视频、首尾帧、多模态参考、音轨、45 分钟超时与 KIE 实际账单）单列为手动验收项，
+     未实测不得宣称通过；生产发布须另行获得明确授权。
+
+### 7.5 已批准本地开发：Seedance 2.5 Flash、Gemini Omni 1.2 Flash 替换与 Kling 4.0 Flash 接入（2026-12-09）
+
+用户请求将 `Seedance 2.0 Mini` 替换为 [Seedance 2.5 Flash](https://kie.ai/seedance-2-5-flash)、将
+`Gemini Omni 1.1 Flash` 替换为 [Gemini Omni 1.2 Flash](https://kie.ai/gemini-omni-1-2-flash)，并同步
+新增 [Kling 4.0 Flash](https://kie.ai/kling-4-0-flash)，且均已提供 KIE 模型页实时定价截图。
+本节覆盖第 7、18、21、22 节相关冲突规则，在售视频模型由 6 项增至 7 项（不含生产部署）。
+
+#### 在售顺序与默认值
+
+- 新视频生成按顺序提供七项：`Seedance 2.5 Flash`、`Gemini Omni 1.2 Flash`、`HappyWan`、
+  `MiniMax H3 (Hailuo-03)`、`Grok Imagine Video 1.5`、`Kling 4.0`、`Kling 4.0 Flash`。
+- 直接视频创作默认与 Agent 视频默认均从 `Seedance 2.0 Mini` 切换为 `Seedance 2.5 Flash`
+  （Agent 默认仍为 720P、5 秒、有声、1 输出）。
+- `Seedance 2.0 Mini`（`seedance2mini_*`）与 `Gemini Omni 1.1 Flash`（`geminiomni11_*`）从菜单与
+  服务端可用列表移除，仅保留历史元数据展示与在途任务轮询结算。
+
+#### 三个模型的已核实合同与计价（核对日期：2026-12-09）
+
+1. **Seedance 2.5 Flash**（[OpenAPI](https://docs.kie.ai/market/bytedance/seedance-2-5-flash.md)，Provider ID `bytedance/seedance-2-5-flash`，平台选项 `seedance25flash_{480|720}_{4..30}`）
+   - 分辨率 `480P / 720P`（小写发送）、时长整数 `4–30` 秒（不发 `-1`）、全部 7 项比例（`Auto → adaptive`；首尾帧模式固定发 `adaptive`，多模态参考固定发 `omni_reference_task_type: "reference"`）、`generate_audio`（默认有声、Agent 可静音）、`nsfw_checker: true`。
+   - 参考输入：最多 10 图（JPEG/PNG/WebP、300–6000px、0.4–2.5、本地上传 20 MB / 资产 30 MB）、3 视频（MP4/MOV、2–15s、合计 ≤15s、409600–927408 像素、24–60 FPS）、3 音频（MP3/WAV、2–15s、合计 ≤15s、15 MB）。不接入 `edit/extend`、`return_last_frame`、`mov`。
+   - 截图定价（沿用 `Math.round(KIE × 0.2)`）：
+     - `480P`：无视频 `18.5` KIE 积分/秒；有视频 `11.5` ×（输出时长 + 输入视频合计时长）
+     - `720P`：无视频 `41` KIE 积分/秒；有视频 `25.5` ×（输出时长 + 输入视频合计时长）
+2. **Gemini Omni 1.2 Flash**（[OpenAPI](https://docs.kie.ai/market/google/gemini-omni-flash-1-2.md)，Provider ID `google/gemini-omni-flash-1-2`，平台选项 `geminiomni12_{720|1080|4k}_{3..15}`）
+   - 分辨率 `720P / 1080P / 4K`（小写发送；遵循现有套餐分辨率权益，不开放 360P）、时长整数 **`3–15` 秒**（整数发送，区别于 1.1 的字符串）、比例 `Auto`（小写 `auto`）、`16:9`、`9:16`、原生有声（无静音开关）。
+   - 参考输入：最多 **6 图**（JPEG/PNG/WebP、单张 20 MB）；不接入首尾帧、`video_list`、角色/音色 ID、`seeds` 与 `extend`。
+   - 截图定价（按输出秒计费，沿用 `Math.round(费率 × 时长 × 0.2)`）：`720P` = `9`、`1080P` = `10`、`4K` = `22` KIE 积分/秒。
+3. **Kling 4.0 Flash**（[OpenAPI](https://docs.kie.ai/market/kling/v4-flash-reference-to-video.md)，Provider ID `kling-4.0/flash-reference-to-video`，平台选项 `kling40flash_720_{3..20}`）
+   - 分辨率仅 **`720P`**（小写 `720p`）、时长整数 **`3–20` 秒**（选中初始参数 720P / 5 秒 / Auto）、全部 7 项比例（`Auto` 不传固定比例）、原生有声（带参考视频固定 `keep_original_sound: false`）。
+   - 参考输入：最多 10 图 + 5 视频（合计 ≤15，单文件 10 MB，图 300–8000px / 0.4–2.5，视频 MP4 每段及合计 **`2–20` 秒**）；支持 `@image_1` / `@video_1` 编号徽章与提交前校验；不接入 `elements` 与 `flash-keyframe-to-video`。
+   - 截图定价（沿用 `Math.round(整次 KIE × 0.2)`）：`720P` 无视频 `17` KIE 积分/秒；有视频 `11.3` × `（D + max(V, D)）`。
+
+#### 验收要求
+
+1. Home/Video/Agent 菜单首次打开、关闭重开、刷新与切模式均显示七项且顺序一致；无 `Seedance 2.0 Mini` 与 `Gemini Omni 1.1 Flash`；新默认视频模型为 `Seedance 2.5 Flash`。
+2. 逐模型校验请求 schema、整数 `duration`、比例、参考上限/时长/格式、`@image_N`/`@video_N` 校验、套餐分辨率权限与三套计价公式；退役旧 ID 扣费前拒绝，历史详情与轮询兼容不回归。
+3. 桌面 1440px、平板 768px、手机 390px 检查三语/繁中译文与交互，运行 `npx tsc --noEmit`、`npm run test`、`npm run lint`、`npm run design:check` 与 `npm run build`。
+4. 真实 Provider 出片与 KIE 账单核对单列为手动验收项；生产部署须另行授权。
 
 ## 8. Assets 与媒体生命周期
 
@@ -1886,14 +2119,17 @@ Image/Video 直接创作继续沿用现有流程；Agent 会话独立于其操�
 
 | 模型 | 图片数量 / 单张 MB | 视频数量 / 单个 MB | 音频数量 / 单个 MB | 角色与组合 |
 | --- | --- | --- | --- | --- |
-| Nano Banana 2.1 | 10 / 20 | 0 | 0 | 顺序参考 |
+| Nano Banana 3 | 14 / 20 | 0 | 0 | 顺序参考 |
 | Grok Imagine Image 2.0 | 5 / 20 | 0 | 0 | 顺序参考 |
 | GPT Image 2.5 Flare / Sunburst | 16 / 20 | 0 | 0 | 顺序参考 |
-| Seedance 2.0 Mini | 9 / 30 | 3 / 50 | 3 / 15 | 多模态参考；本地图片仍限 20 MB |
-| Gemini Omni 1.1 Flash | 7 / 10 | 0 | 0 | 图片参考 |
-| Wan 3.0 Video | 10 / 20 | 1 / 50 | 1 / 15 | 首尾帧或多模态参考；带视频时输出最长 15 秒 |
+| Kling Image 4.0 | 10 / 20 | 0 | 0 | 编号参考（`@image_1`，仅 JPEG/PNG） |
+| Seedance 2.5 Flash | 10 / 30 | 3 / 50 | 3 / 15 | 多模态参考；本地图片仍限 20 MB，输出 4–30 秒 |
+| Gemini Omni 1.2 Flash | 6 / 20 | 0 | 0 | 图片参考，输出 3–15 秒 |
+| HappyWan | 10 / 20 | 1 / 50 | 1 / 15 | 首尾帧或多模态参考；输出 2–45 秒 |
 | MiniMax H3 (Hailuo-03) | 2 / 20 | 0 | 0 | 首帧、尾帧；有图跟图 |
 | Grok Imagine Video 1.5 | 1 / 20 | 0 | 0 | 必须有图；允许接口比例参数 |
+| Kling 4.0 | 10 / 10 | 5 / 10 | 0 | 编号参考（`@image_1` / `@video_1`）；视频 2–30 秒合计 ≤30 秒 |
+| Kling 4.0 Flash | 10 / 10 | 5 / 10 | 0 | 编号参考（`@image_1` / `@video_1`）；视频 2–20 秒合计 ≤20 秒 |
 | Agent 添加阶段 | 共 22 / 20 | 共 22 / 50 | 共 22 / 15 | 三类合计最多 22 个，暂不限制生成模型时长 |
 
 Seedance/Wan 本轮保留已批准单参考 2–15 秒，视频合计 ≤15 秒、音频合计 ≤15 秒，
@@ -2030,16 +2266,18 @@ Seedance/Wan 本轮保留已批准单参考 2–15 秒，视频合计 ≤15 秒�
 
 | 模型 | 英文简介 |
 | --- | --- |
-| Nano Banana 2.1 | Create and edit with up to ten reference images, from 1K to 4K. |
+| Nano Banana 3 | Create and edit with up to fourteen reference images, from 1K to 4K. |
 | Grok Imagine Image 2.0 | Create and edit with up to five reference images. |
 | GPT Image 2.6 Flare | Create and edit with up to sixteen references, up to 4K. |
 | GPT Image 2.6 Sunburst | Generate up to 4K images with multi-image references and flexible framing. |
-| Seedance 2.0 Mini | Combine image, video and audio references in 4–15 second clips. |
-| Gemini Omni 1.1 Flash | Create up to 4K video with sound and up to seven reference images. |
-| Wan 3.0 Video | Generate up to 30 seconds, with image, video and audio references. |
+| Kling Image 4.0 | Create 2K–4K images with up to ten numbered image references. |
+| Seedance 2.5 Flash | Combine image, video and audio references in 4–30 second clips. |
+| Gemini Omni 1.2 Flash | Create 3–15 second video with sound and up to six reference images, up to 4K. |
+| HappyWan | Generate 2–45 second videos with image, video and audio references. |
 | MiniMax H3 (Hailuo-03) | Guide 4–15 second clips with optional first and last frames. |
 | Grok Imagine Video 1.5 | Turn a single image into a 1–15 second video. |
 | Kling 4.0 | Create 3–30 second videos with image and video references, up to 1080p. |
+| Kling 4.0 Flash | Create fast 3–20 second 720p videos with image and video references. |
 
 Wan 带参考视频最长 15 秒等限制在选中模型的参数区提示，简介不替代有效约束。
 

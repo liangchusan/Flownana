@@ -8,7 +8,7 @@ export function getImagePromptMinLength(model: ImageModelOptionId) {
 const STANDARD_RATIOS = ["9:16", "16:9", "1:1", "3:4", "4:3"];
 
 function getModelImageAspectRatios(model: ImageModelOptionId, resolution: ImageResolutionKey, imageCount: number): string[] {
-  if (model === "gpt-image-2-6-flare" || model === "gpt-image-2-6-sunburst") return [...CREATION_ASPECT_RATIOS];
+  if (model === "nano-banana-3" || model === "gpt-image-2-6-flare" || model === "gpt-image-2-6-sunburst" || model === "kling-image-4-0") return [...CREATION_ASPECT_RATIOS];
   if (model === "gpt-image-2-5-flare" || model === "gpt-image-2-5-sunburst") {
     return ["auto", "1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9", ...(resolution === "1K" ? ["27:16", "16:27", "9:8", "8:9"] : [])];
   }
@@ -28,9 +28,22 @@ export function isSupportedImageInputType(model: ImageModelOptionId, contentType
 }
 
 export function getImageInputTypes(model: ImageModelOptionId): string[] {
+  if (model === "kling-image-4-0") return ["image/jpeg", "image/png"];
   const types = ["image/jpeg", "image/png", "image/webp"];
   if (model === "qwen-image-3-pro") types.push("image/bmp", "image/gif", "image/tiff");
   return types;
+}
+
+export function imageReferencePromptIssue(model: ImageModelOptionId, prompt: string, imageCount: number) {
+  if (model !== "kling-image-4-0") return undefined;
+  const labels = Array.from({ length: imageCount }, (_, index) => `@image_${index + 1}`);
+  for (const match of prompt.matchAll(/@/g)) {
+    const rest = prompt.slice(match.index);
+    if (!labels.some(label => rest.startsWith(label) && !/[A-Za-z0-9_]/.test(rest[label.length] ?? ""))) {
+      return "Each @ reference must match an attached @image_N. Check the numbered references before generating.";
+    }
+  }
+  return undefined;
 }
 
 // Product whitelist and ordering apply to UI, direct generation and Agent alike.

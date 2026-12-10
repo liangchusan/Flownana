@@ -35,6 +35,18 @@ export function buildKieImageRequest(params: {
       input.output_format = "png";
       if (hasImages) input.image_urls = params.inputUrls;
       break;
+    case "kling-image-4-0":
+      input.mode = "default";
+      input.resolution = (params.resolution ?? "2K").toLowerCase();
+      input.aspect_ratio = params.aspectRatio;
+      input.count = 1;
+      if (hasImages) input.image_urls = params.inputUrls;
+      break;
+    case "nano-banana-3":
+      input.aspect_ratio = params.aspectRatio;
+      input.resolution = params.resolution;
+      if (hasImages) input.image_input = params.inputUrls;
+      break;
     case "nano-banana-2":
     case "nano-banana-2-1":
       input.aspect_ratio = params.aspectRatio;

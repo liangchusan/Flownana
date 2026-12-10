@@ -29,7 +29,7 @@ export function videoReferenceLabels(inputs: Array<{ kind: string }>) {
 }
 
 export function videoReferencePromptIssue(modelName: string, prompt: string, inputs: Array<{ kind: string }>) {
-  if (modelName !== "Kling 4.0") return undefined;
+  if (modelName !== "Kling 4.0" && modelName !== "Kling 4.0 Flash") return undefined;
   const labels = videoReferenceLabels(inputs).filter(label => /^@(image|video)_/.test(label));
   for (const match of prompt.matchAll(/@/g)) {
     const rest = prompt.slice(match.index);

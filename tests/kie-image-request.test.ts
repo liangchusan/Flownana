@@ -18,8 +18,9 @@ test("all image models send mode-specific provider fields and preserve ordered r
       if (model.id === "qwen-image-3-pro") Object.assign(expected, { image_size: "16:9", resolution: "2K", output_format: "png" });
       else if (model.id === "seedream-5-pro") Object.assign(expected, { aspect_ratio: "16:9", quality: "high", output_format: "png", nsfw_checker: true });
       else if (model.id === "grok-imagine-image-2-0") Object.assign(expected, { aspect_ratio: "16:9" });
+      else if (model.id === "kling-image-4-0") Object.assign(expected, { mode: "default", resolution: "2k", aspect_ratio: "16:9", count: 1 });
       else Object.assign(expected, { aspect_ratio: "16:9", resolution: "2K", ...((model.id === "nano-banana-2-1" || model.id.startsWith("gpt-image-2-6-")) ? { output_format: "png" } : {}) });
-      if (editing) expected[model.id.startsWith("gpt-image-") ? "input_urls" : model.id === "nano-banana-2-1" ? "image_input" : "image_urls"] = inputUrls;
+      if (editing) expected[model.id.startsWith("gpt-image-") ? "input_urls" : (model.id === "nano-banana-2-1" || model.id === "nano-banana-3") ? "image_input" : "image_urls"] = inputUrls;
       assert.deepEqual(request.input, expected, `${model.id}: ${editing}`);
     }
   }
@@ -72,5 +73,22 @@ test("GPT 2.6 variants retain distinct IDs, prices and resolution-specific ratio
         model: `${id.replace("gpt-image-2-6-", "gpt-image-2-6/")}-image-to-image`, input: { prompt: "Landscape", aspect_ratio: "auto", resolution, output_format: "png", input_urls: refs },
       });
     }
+  }
+});
+
+test("Nano Banana 3 supports 14 reference images, 7 whitelisted ratios, and omits output_format/background", () => {
+  const caps = getImageInputCapabilities("nano-banana-3");
+  assert.equal(caps.maxImages, 14);
+  assert.equal(caps.maxImageBytes, 20 * 1024 * 1024);
+  assert.deepEqual(getImageAspectRatios("nano-banana-3", "1K", 0), ["auto", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]);
+  for (const resolution of ["1K", "2K", "4K"] as const) {
+    assert.equal(getImageGenerationCredits("nano-banana-3", resolution, 14), { "1K": 1, "2K": 2, "4K": 3 }[resolution]);
+    const textReq = build({ modelId: "nano-banana-3", prompt: "Landscape", aspectRatio: "21:9", resolution });
+    assert.deepEqual(textReq, { model: "nano-banana-3", input: { prompt: "Landscape", aspect_ratio: "21:9", resolution } });
+    assert.equal("output_format" in textReq.input, false);
+    assert.equal("background" in textReq.input, false);
+    const refs = Array.from({ length: 14 }, (_, i) => `https://example.test/${i}.png`);
+    const editReq = build({ modelId: "nano-banana-3", prompt: "Landscape", aspectRatio: "auto", resolution, inputUrls: refs });
+    assert.deepEqual(editReq, { model: "nano-banana-3", input: { prompt: "Landscape", aspect_ratio: "auto", resolution, image_input: refs } });
   }
 });

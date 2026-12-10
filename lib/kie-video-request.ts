@@ -21,7 +21,7 @@ export function getKieVideoResolution(option: VideoModelOption) {
     return option.resolution === "2K" ? "2K" : "768P";
   }
 
-  if (option.family === "wan") {
+  if (option.family === "wan" || option.family === "happywan") {
     return option.resolution;
   }
 
@@ -117,21 +117,26 @@ export function getSeedanceMiniVideoInput(params: {
   const audioUrls = inputs.filter((input) => input.kind === "audio").map((input) => input.url);
   const useMultimodalReferences =
     imageUrls.length > 2 || videoUrls.length > 0 || audioUrls.length > 0;
+  const isSeedance25 = params.option.providerModel === "bytedance/seedance-2-5-flash";
+  const isFirstLastFrames = !useMultimodalReferences && !!imageUrls[0];
   const input: Record<string, unknown> = {
     prompt: params.prompt,
     resolution: getKieVideoResolution(params.option),
     duration: params.option.duration,
     generate_audio: params.generateAudio !== false,
     aspect_ratio:
-      params.aspectRatio && params.aspectRatio !== "Auto"
-        ? params.aspectRatio
-        : "adaptive",
+      isSeedance25 && isFirstLastFrames
+        ? "adaptive"
+        : params.aspectRatio && params.aspectRatio !== "Auto"
+          ? params.aspectRatio
+          : "adaptive",
     nsfw_checker: true,
   };
 
   if (!inputs.length) input.web_search = false;
 
   if (useMultimodalReferences) {
+    if (isSeedance25) input.omni_reference_task_type = "reference";
     if (imageUrls.length > 0) input.reference_image_urls = imageUrls;
     if (videoUrls.length > 0) input.reference_video_urls = videoUrls;
     if (audioUrls.length > 0) input.reference_audio_urls = audioUrls;
@@ -149,13 +154,14 @@ export function getGeminiOmniVideoInput(params: {
   aspectRatio?: string;
   option: VideoModelOption;
 }) {
+  const isGemini12 = params.option.providerModel === "google/gemini-omni-flash-1-2";
   const input: Record<string, unknown> = {
     prompt: params.prompt,
-    duration: String(params.option.duration),
+    duration: isGemini12 ? params.option.duration : String(params.option.duration),
     aspect_ratio:
       params.aspectRatio && params.aspectRatio !== "Auto"
         ? params.aspectRatio
-        : "16:9",
+        : isGemini12 ? "auto" : "16:9",
     resolution: getKieVideoResolution(params.option),
   };
 
@@ -247,7 +253,7 @@ export function getKieMarketVideoTaskBody(params: {
       aspectRatio: params.aspectRatio,
       option: params.option,
     });
-  } else if (params.option.family === "wan") {
+  } else if (params.option.family === "wan" || params.option.family === "happywan") {
     input = getWan30VideoInput({
       prompt: params.prompt,
       inputs:

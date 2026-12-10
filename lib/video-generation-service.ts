@@ -108,6 +108,11 @@ const FAMILY_ENDPOINTS: Record<
     detail: "/api/v1/jobs/recordInfo",
     style: "market",
   },
+  happywan: {
+    create: "/api/v1/jobs/createTask",
+    detail: "/api/v1/jobs/recordInfo",
+    style: "market",
+  },
 };
 
 export function resolveVideoOption(params: {

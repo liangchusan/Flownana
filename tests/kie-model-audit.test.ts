@@ -12,7 +12,7 @@ function validate(model: string, input: Record<string, unknown>) {
   for (const required of schema.required ?? []) assert.ok(required in input, `${model}.${required}`);
   for (const [key, value] of Object.entries(input)) {
     // Both model playgrounds expose their shared safety flag through a referenced schema.
-    if (key === "nsfw_checker" && ["bytedance/seedance-2-mini", "wan/3-0-video"].includes(model)) { assert.equal(value, true); continue; }
+    if (key === "nsfw_checker" && ["bytedance/seedance-2-mini", "bytedance/seedance-2-5-flash", "wan/3-0-video"].includes(model)) { assert.equal(value, true); continue; }
     const field = schema.properties[key]; assert.ok(field, `${model} undocumented field ${key}`);
     if (field.type === "array") { assert.ok(Array.isArray(value)); if (field.maxItems) assert.ok(value.length <= field.maxItems); }
     else if (field.type === "integer") assert.ok(Number.isInteger(value));
@@ -40,7 +40,7 @@ test("every active video output combination and accepted reference mode follows 
       const body = getKieMarketVideoTaskBody({ option, prompt: "A landscape in sunlight", aspectRatio: option.family === "grok" ? "Auto" : "16:9", generateAudio: true, imageUrls: editing ? ["https://media.test/reference.png"] : [] });
       validate(body.model, body.input);
     }
-    if (["seedance", "wan"].includes(option.family)) {
+    if (["seedance", "wan", "happywan"].includes(option.family)) {
       const body = getKieMarketVideoTaskBody({ option, prompt: "Use every reference", inputs: [{ url: "https://media.test/v.mp4", kind: "video" }, { url: "https://media.test/a.mp3", kind: "audio" }], generateAudio: false });
       validate(body.model, body.input);
       assert.equal("first_frame_url" in body.input, false);

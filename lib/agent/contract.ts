@@ -3,7 +3,7 @@ import { z } from "zod";
 import { IMAGE_MODEL_OPTION_MAP, IMAGE_MODEL_OPTIONS, VIDEO_MODEL_OPTIONS, findAvailableImageModel, canonicalVideoModelName, getImageGenerationCredits, getVideoGenerationCredits, getVideoModelName, DEFAULT_VIDEO_RESOLUTIONS, DEFAULT_VIDEO_ASPECT_RATIOS, videoFollowsInputRatio, type ImageModelOptionId, type ImageResolutionKey } from "../generation-pricing.ts";
 import { videoPromptIssue, videoReferencePromptIssue } from "../video-model-capabilities.ts";
 import { getImageInputCapabilities, getVideoInputCapabilities } from "../generation-input-capabilities.ts";
-import { getImageAspectRatios, isSupportedImageInputType } from "../image-model-capabilities.ts";
+import { getImageAspectRatios, imageReferencePromptIssue, isSupportedImageInputType } from "../image-model-capabilities.ts";
 import { isVideoResolutionAllowed } from "../video-entitlements.ts";
 
 export class AgentError extends Error {
@@ -28,7 +28,7 @@ export const proposalSchema = z.object({
   selectedOutputId: z.string().max(128).optional(),
   model: z.string().max(100).optional(), resolution: z.string().max(10).optional(),
   aspectRatio: z.string().max(10).optional(), count: z.number().int().min(1).max(4).optional(),
-  duration: z.number().int().min(1).max(30).optional(), sound: z.boolean().optional(),
+  duration: z.number().int().min(1).max(45).optional(), sound: z.boolean().optional(),
   directions: z.array(z.object({ title: z.string().min(1).max(100), prompt: z.string().min(1).max(350) })).max(4).default([]),
 });
 export type AgentProposal = z.infer<typeof proposalSchema>;
@@ -44,7 +44,7 @@ export function quotaLimit(paid: boolean) { return paid ? 100 : 10; }
 export function resetTime(now = new Date()) { return new Date(`${usageDay(new Date(now.getTime() + 86400000))}T00:00:00.000Z`).toISOString(); }
 export function modelCatalog() {
   return {
-    images: IMAGE_MODEL_OPTIONS.map(m => ({ id: m.id, name: m.label, resolutions: m.resolutions ?? Object.keys(m.credits), aspectRatios: getImageAspectRatios(m.id, "1K", 0), ...getImageInputCapabilities(m.id) })),
+    images: IMAGE_MODEL_OPTIONS.map(m => ({ id: m.id, name: m.label, resolutions: m.resolutions ?? Object.keys(m.credits), aspectRatios: getImageAspectRatios(m.id, (m.resolutions?.[0] ?? "1K") as ImageResolutionKey, 0), ...getImageInputCapabilities(m.id) })),
     videos: [...new Set(VIDEO_MODEL_OPTIONS.map(getVideoModelName))].map(name => {
       const options = VIDEO_MODEL_OPTIONS.filter(m => getVideoModelName(m) === name && DEFAULT_VIDEO_RESOLUTIONS.includes(m.resolution as never));
       return { name, aspectRatios: DEFAULT_VIDEO_ASPECT_RATIOS.filter(r => options.some(o => o.aspectRatios?.includes(r))), sound: options.some(o => o.hasAudio), audioConfigurable: options.some(o => o.audioConfigurable), ...getVideoInputCapabilities(name), resolutions: [...new Set(options.map(m => m.resolution))], durations: [...new Set(options.map(m => m.duration))] };
@@ -65,9 +65,11 @@ export function buildQuote(value: unknown, inputs: AgentInput[], context: {
     const model = IMAGE_MODEL_OPTION_MAP[modelId];
     const caps = getImageInputCapabilities(modelId);
     if (counts.video || counts.audio || counts.image > caps.maxImages) throw new AgentError("These references do not fit this image model. Ask the user to update them.");
-    const resolution = p.resolution ?? (model.flatCredits ? "Auto" : "1K");
+    const resolution = p.resolution ?? (model.flatCredits ? "Auto" : (model.resolutions?.[0] ?? "1K"));
     if (!model.flatCredits && !(model.resolutions ?? Object.keys(model.credits)).includes(resolution as ImageResolutionKey)) throw new AgentError("Choose a supported image resolution.");
     if (model.flatCredits && resolution !== "Auto") throw new AgentError("This model does not offer a resolution setting.");
+    const referencePromptIssue = imageReferencePromptIssue(modelId, `${p.prompt}${p.exactText.length ? `\nExact visible text: ${p.exactText.join(" | ")}` : ""}`, counts.image);
+    if (referencePromptIssue) throw new AgentError(referencePromptIssue);
     const aspectRatio = p.aspectRatio ?? "1:1";
     if (!getImageAspectRatios(modelId, resolution as ImageResolutionKey, counts.image).includes(aspectRatio)) throw new AgentError("Choose a supported image ratio.");
     const count = p.count ?? (context.editing ? 1 : 4);
@@ -76,7 +78,7 @@ export function buildQuote(value: unknown, inputs: AgentInput[], context: {
     return { ...base, directions: [], model: model.label, modelId, resolution, aspectRatio, count, unitCredits, credits: unitCredits * count };
   }
   if (p.count && p.count !== 1) throw new AgentError("Video requests create one output at a time.");
-  const name = canonicalVideoModelName(p.model ?? "Seedance 2.0 Mini");
+  const name = canonicalVideoModelName(p.model ?? "Seedance 2.5 Flash");
   const resolution = p.resolution ?? "720P", duration = p.duration ?? 5;
   if (!DEFAULT_VIDEO_RESOLUTIONS.includes(resolution as never)) throw new AgentError("Choose an available video resolution.");
   const options = VIDEO_MODEL_OPTIONS.filter(m => (getVideoModelName(m) === name || m.id === name) && m.resolution === resolution && m.duration === duration);

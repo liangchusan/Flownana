@@ -6,16 +6,18 @@ import { useId, useState, useLayoutEffect, useRef } from "react";
 import { Check, ChevronDown, Maximize } from "lucide-react";
 
 const descriptions: Record<string, string> = {
-  "Nano Banana 2.1": "Create and edit with up to ten reference images, from 1K to 4K.",
+  "Nano Banana 3": "Create and edit with up to fourteen reference images, from 1K to 4K.",
   "Grok Imagine Image 2.0": "Create and edit with up to five reference images.",
   "GPT Image 2.6 Flare": "Create and edit with up to sixteen references, up to 4K.",
   "GPT Image 2.6 Sunburst": "Generate up to 4K images with multi-image references and flexible framing.",
-  "Seedance 2.0 Mini": "Combine image, video and audio references in 4–15 second clips.",
-  "Gemini Omni 1.1 Flash": "Create up to 4K video with sound and up to seven reference images.",
-  "Wan 3.0 Video": "Generate up to 30 seconds, with image, video and audio references.",
+  "Kling Image 4.0": "Create 2K–4K images with up to ten numbered image references.",
+  "Seedance 2.5 Flash": "Combine image, video and audio references in 4–30 second clips.",
+  "Gemini Omni 1.2 Flash": "Create 3–15 second video with sound and up to six reference images, up to 4K.",
+  "HappyWan": "Generate 2–45 second videos with image, video and audio references.",
   "MiniMax H3 (Hailuo-03)": "Guide 4–15 second clips with optional first and last frames.",
   "Grok Imagine Video 1.5": "Turn a single image into a 1–15 second video.",
   "Kling 4.0": "Create 3–30 second videos with image and video references, up to 1080p.",
+  "Kling 4.0 Flash": "Create fast 3–20 second 720p videos with image and video references.",
 };
 const interaction = "transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50";
 const shapes: Record<string, string> = {

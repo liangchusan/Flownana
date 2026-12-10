@@ -8,7 +8,8 @@ type VideoModelFamily =
   | "minimax"
   | "seedance"
   | "gemini"
-  | "wan";
+  | "wan"
+  | "happywan";
 export type VideoProvider = "kie" | "volcengine";
 export type VideoAspectRatio =
   | "Auto"
@@ -41,9 +42,10 @@ export type VideoModelOption = {
 };
 
 export function getVideoModelName(option: VideoModelOption): string {
-  if (option.family === "seedance") return "Seedance 2.0 Mini";
-  if (option.family === "gemini") return option.providerModel === "google/gemini-omni-flash-1-1" ? "Gemini Omni 1.1 Flash" : "Gemini Omni Video";
+  if (option.family === "seedance") return option.providerModel === "bytedance/seedance-2-5-flash" ? "Seedance 2.5 Flash" : "Seedance 2.0 Mini";
+  if (option.family === "gemini") return option.providerModel === "google/gemini-omni-flash-1-2" ? "Gemini Omni 1.2 Flash" : option.providerModel === "google/gemini-omni-flash-1-1" ? "Gemini Omni 1.1 Flash" : "Gemini Omni Video";
   if (option.family === "wan") return "Wan 3.0 Video";
+  if (option.family === "happywan") return "HappyWan";
   if (option.providerModel.startsWith("happyhorse-1-1/")) return "HappyHorse 1.1";
   if (option.family === "grok") return "Grok Imagine Video 1.5";
   if (option.family === "minimax") return "MiniMax H3 (Hailuo-03)";
@@ -62,8 +64,11 @@ const HAPPYHORSE_DURATIONS = Array.from({ length: 13 }, (_, index) => index + 3)
 const GROK_DURATIONS = Array.from({ length: 15 }, (_, index) => index + 1);
 const MINIMAX_H3_DURATIONS = Array.from({ length: 12 }, (_, index) => index + 4);
 const SEEDANCE_MINI_DURATIONS = Array.from({ length: 12 }, (_, index) => index + 4);
+const SEEDANCE_25_FLASH_DURATIONS = Array.from({ length: 27 }, (_, index) => index + 4);
 const GEMINI_OMNI_DURATIONS = [4, 6, 8, 10];
+const GEMINI_OMNI_12_DURATIONS = Array.from({ length: 13 }, (_, index) => index + 3);
 const WAN_30_DURATIONS = Array.from({ length: 29 }, (_, index) => index + 2);
+const HAPPYWAN_DURATIONS = Array.from({ length: 44 }, (_, index) => index + 2);
 export const DEFAULT_VIDEO_ASPECT_RATIOS: VideoAspectRatio[] = ["Auto", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"];
 export const DEFAULT_VIDEO_RESOLUTIONS: VideoResolutionOption[] = ["480P", "720P", "1080P", "4K"];
 export function videoFollowsInputRatio(modelName: string, imageCount: number) {
@@ -207,6 +212,30 @@ function createSeedanceMiniOptions(): VideoModelOption[] {
   );
 }
 
+function createSeedance25FlashOptions(): VideoModelOption[] {
+  // KIE model page screenshot verified 2026-12-09: 480P 18.5, 720P 41 credits/s (no video).
+  const apiCreditsPerSecond: Record<"480P" | "720P", number> = {
+    "480P": 18.5,
+    "720P": 41,
+  };
+
+  return (["480P", "720P"] as const).flatMap((resolution) =>
+    SEEDANCE_25_FLASH_DURATIONS.map((duration) => ({
+      id: `seedance25flash_${resolution.toLowerCase().replace("p", "")}_${duration}`,
+      label: `Seedance 2.5 Flash · ${resolution} · ${duration}s`,
+      family: "seedance" as const,
+      provider: "kie" as const,
+      providerModel: "bytedance/seedance-2-5-flash",
+      resolution,
+      duration,
+      hasAudio: true,
+      audioConfigurable: true,
+      aspectRatios: DEFAULT_VIDEO_ASPECT_RATIOS,
+      credits: platformVideoCredits(apiCreditsPerSecond[resolution], duration),
+    }))
+  );
+}
+
 function createGeminiOmniVideoOptions(): VideoModelOption[] {
   // KIE bills text/image-reference tasks at a flat rate by duration and resolution.
   const apiCreditsByResolutionAndDuration: Record<
@@ -236,6 +265,30 @@ function createGeminiOmniVideoOptions(): VideoModelOption[] {
   );
 }
 
+function createGeminiOmni12VideoOptions(): VideoModelOption[] {
+  // KIE model page screenshot verified 2026-12-09: 720P 9, 1080P 10, 4K 22 credits/s.
+  const apiCreditsPerSecond: Record<"720P" | "1080P" | "4K", number> = {
+    "720P": 9,
+    "1080P": 10,
+    "4K": 22,
+  };
+
+  return (["720P", "1080P", "4K"] as const).flatMap((resolution) =>
+    GEMINI_OMNI_12_DURATIONS.map((duration) => ({
+      id: `geminiomni12_${resolution.toLowerCase().replace("p", "")}_${duration}`,
+      label: `Gemini Omni 1.2 Flash · ${resolution} · ${duration}s`,
+      family: "gemini" as const,
+      provider: "kie" as const,
+      providerModel: "google/gemini-omni-flash-1-2",
+      resolution,
+      duration,
+      hasAudio: true,
+      aspectRatios: ["Auto", "16:9", "9:16"] as VideoAspectRatio[],
+      credits: platformVideoCredits(apiCreditsPerSecond[resolution], duration),
+    }))
+  );
+}
+
 function createWan30VideoOptions(): VideoModelOption[] {
   const apiCreditsPerSecond: Record<"480P" | "720P" | "1080P", number> = {
     "480P": 8,
@@ -260,6 +313,31 @@ function createWan30VideoOptions(): VideoModelOption[] {
   );
 }
 
+function createHappyWanVideoOptions(): VideoModelOption[] {
+  // KIE model page screenshot verified 2026-12-09: 480P 10, 720P 20, 1080P 40 credits/s.
+  const apiCreditsPerSecond: Record<"480P" | "720P" | "1080P", number> = {
+    "480P": 10,
+    "720P": 20,
+    "1080P": 40,
+  };
+
+  return (["480P", "720P", "1080P"] as const).flatMap((resolution) =>
+    HAPPYWAN_DURATIONS.map((duration) => ({
+      id: `happywan_${resolution.toLowerCase().replace("p", "")}_${duration}`,
+      label: `HappyWan · ${resolution} · ${duration}s`,
+      family: "happywan" as const,
+      provider: "kie" as const,
+      providerModel: "happywan/video",
+      resolution,
+      duration,
+      hasAudio: true,
+      audioConfigurable: true,
+      aspectRatios: DEFAULT_VIDEO_ASPECT_RATIOS,
+      credits: platformVideoCredits(apiCreditsPerSecond[resolution], duration),
+    }))
+  );
+}
+
 function createKling40Options(): VideoModelOption[] {
   return (["720P", "1080P"] as const).flatMap(resolution =>
     Array.from({ length: 28 }, (_, index) => {
@@ -277,17 +355,40 @@ function createKling40Options(): VideoModelOption[] {
   );
 }
 
+function createKling40FlashOptions(): VideoModelOption[] {
+  // KIE model page screenshot verified 2026-12-09: 720P 17 credits/s (no video).
+  return Array.from({ length: 18 }, (_, index) => {
+    const duration = index + 3;
+    return {
+      id: `kling40flash_720_${duration}`,
+      label: `Kling 4.0 Flash · 720P · ${duration}s`,
+      family: "kling" as const,
+      provider: "kie" as const,
+      providerModel: "kling-4.0/flash-reference-to-video",
+      resolution: "720P" as const,
+      duration,
+      hasAudio: true,
+      aspectRatios: DEFAULT_VIDEO_ASPECT_RATIOS,
+      credits: platformVideoCredits(17, duration),
+    };
+  });
+}
+
 export const VIDEO_MODEL_OPTIONS: VideoModelOption[] = [
-  ...createSeedanceMiniOptions(),
-  ...createGeminiOmniVideoOptions(),
-  ...createWan30VideoOptions(),
+  ...createSeedance25FlashOptions(),
+  ...createGeminiOmni12VideoOptions(),
+  ...createHappyWanVideoOptions(),
   ...createMiniMaxH3Options().filter(option => option.resolution === "720P"),
   ...createGrokImagineVideo15Options(),
   ...createKling40Options(),
+  ...createKling40FlashOptions(),
 ];
 
 // Retired options exist solely for paid-task polling and historical parameter display.
 export const LEGACY_VIDEO_MODEL_OPTIONS: VideoModelOption[] = [
+  ...createSeedanceMiniOptions(),
+  ...createGeminiOmniVideoOptions(),
+  ...createWan30VideoOptions(),
   ...createHappyHorse11Options(),
   ...createMiniMaxH3Options().filter(option => option.resolution === "2K").map(option => ({ ...option,
     credits: platformVideoCredits(29, option.duration),
@@ -313,7 +414,7 @@ export const VIDEO_MODEL_OPTION_MAP: Record<VideoModelOptionId, VideoModelOption
   }, {} as Record<VideoModelOptionId, VideoModelOption>);
 
 export type ImageResolutionKey = "1K" | "2K" | "4K";
-export type ImageModelOptionId = "gpt-image-2-6-flare" | "gpt-image-2-6-sunburst" | "gpt-image-2-5-flare" | "gpt-image-2-5-sunburst" | "gpt-image-2" | "nano-banana-2" | "qwen-image-3-pro" | "grok-imagine-image-2-0" | "seedream-5-pro" | "nano-banana-2-1";
+export type ImageModelOptionId = "gpt-image-2-6-flare" | "gpt-image-2-6-sunburst" | "gpt-image-2-5-flare" | "gpt-image-2-5-sunburst" | "gpt-image-2" | "nano-banana-2" | "qwen-image-3-pro" | "grok-imagine-image-2-0" | "seedream-5-pro" | "nano-banana-2-1" | "nano-banana-3" | "kling-image-4-0";
 
 export type ImageModelOption = {
   id: ImageModelOptionId;
@@ -407,12 +508,20 @@ const ALL_IMAGE_MODEL_OPTIONS: ImageModelOption[] = [
     resolutions: ["1K", "2K", "4K"],
     credits: { "1K": 2, "2K": 3, "4K": 5 },
   },
+  {
+    id: "nano-banana-2-1",
+    label: "Nano Banana 2.1",
+    textToImageModel: "nano-banana-2-1",
+    imageToImageModel: "nano-banana-2-1",
+    resolutions: ["1K", "2K", "4K"],
+    credits: { "1K": 1, "2K": 2, "4K": 3 },
+  },
 ];
 
-export const DEFAULT_IMAGE_MODEL_ID: ImageModelOptionId = "nano-banana-2-1";
+export const DEFAULT_IMAGE_MODEL_ID: ImageModelOptionId = "nano-banana-3";
 export const IMAGE_MODEL_OPTIONS: ImageModelOption[] = [
-  { id: "nano-banana-2-1", label: "Nano Banana 2.1",
-    textToImageModel: "nano-banana-2-1", imageToImageModel: "nano-banana-2-1",
+  { id: "nano-banana-3", label: "Nano Banana 3",
+    textToImageModel: "nano-banana-3", imageToImageModel: "nano-banana-3",
     resolutions: ["1K", "2K", "4K"], credits: { "1K": 1, "2K": 2, "4K": 3 } },
   ...ALL_IMAGE_MODEL_OPTIONS.filter(option => option.id === "grok-imagine-image-2-0"),
   ...(["flare", "sunburst"] as const).map(version => ({
@@ -424,6 +533,21 @@ export const IMAGE_MODEL_OPTIONS: ImageModelOption[] = [
     // User approved retaining 2.5 prices on 2026-11-06; upstream is token-billed.
     credits: { "1K": 2, "2K": 3, "4K": 5 },
   })),
+  {
+    id: "kling-image-4-0",
+    label: "Kling Image 4.0",
+    textToImageModel: "kling-4-0/image",
+    imageToImageModel: "kling-4-0/image",
+    resolutions: ["2K", "4K"],
+    // KIE model page screenshot verified 2026-12-09: 2K 11.3, 4K 17, +0.5 per reference image.
+    imageToImagePricing: {
+      kieCredits: { "2K": 11.3, "4K": 17 },
+      extraInputKieCredits: 0.5,
+      freeInputs: 0,
+      maxInputs: 10,
+    },
+    credits: { "2K": Math.round(11.3 * 0.3), "4K": Math.round(17 * 0.3) },
+  },
 ];
 export const AVAILABLE_IMAGE_MODEL_IDS = new Set<string>(IMAGE_MODEL_OPTIONS.map(option => option.id));
 export function findAvailableImageModel(value: string) {
@@ -472,9 +596,19 @@ export function getVideoGenerationCredits(option: VideoModelOption, inputs: Arra
     const rate = option.resolution === "720P" ? 17 : option.resolution === "1080P" ? 25.5 : undefined;
     return rate == null ? undefined : platformVideoCredits(rate, option.duration + Math.max(inputDuration, option.duration));
   }
+  if (option.providerModel === "kling-4.0/flash-reference-to-video") {
+    if (videos.length > 5 || videos.some(input => input.durationSeconds! < 2 || input.durationSeconds! > 20) || inputDuration > 20) return undefined;
+    return option.resolution === "720P" ? platformVideoCredits(11.3, option.duration + Math.max(inputDuration, option.duration)) : undefined;
+  }
   if (option.family === "seedance") {
-    const rate = option.resolution === "480P" ? 2.4 : option.resolution === "720P" ? 5 : undefined;
+    const rate = option.providerModel === "bytedance/seedance-2-5-flash"
+      ? (option.resolution === "480P" ? 11.5 : option.resolution === "720P" ? 25.5 : undefined)
+      : (option.resolution === "480P" ? 2.4 : option.resolution === "720P" ? 5 : undefined);
     return rate == null ? undefined : platformVideoCredits(rate, option.duration + inputDuration);
+  }
+  if (option.family === "happywan") {
+    const rate = { "480P": 10, "720P": 20, "1080P": 40 }[option.resolution as "480P" | "720P" | "1080P"];
+    return rate == null || option.duration + inputDuration > 90 ? undefined : platformVideoCredits(rate, option.duration + inputDuration);
   }
   if (option.family === "wan") {
     const rate = { "480P": 8, "720P": 16, "1080P": 32 }[option.resolution as "480P" | "720P" | "1080P"];

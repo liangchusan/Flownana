@@ -8,7 +8,7 @@ export function getVideoPollingTarget(modelOptionId: string | null, parameters: 
   if (Object.hasOwn(VIDEO_MODEL_OPTION_MAP, modelOptionId)) {
     const option = VIDEO_MODEL_OPTION_MAP[modelOptionId];
     // Only Mini's pre-KIE history used Volcengine; older retired Seedance used KIE.
-    return { family: option.family, provider: option.family === "seedance" && saved.provider !== "kie"
+    return { family: option.family, provider: option.providerModel === "bytedance/seedance-2-mini" && saved.provider !== "kie"
       ? "volcengine" : option.provider };
   }
   // Polling-only compatibility. These IDs are never exposed or accepted by POST.

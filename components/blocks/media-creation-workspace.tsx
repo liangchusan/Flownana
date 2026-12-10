@@ -33,6 +33,7 @@ import {
   getVideoInputCapabilities,
   type GenerationInputCapabilities,
 } from "@/lib/generation-input-capabilities";
+import { DEFAULT_IMAGE_MODEL_ID } from "@/lib/generation-pricing";
 import { COMPOSER_TYPE_STORAGE_KEY } from "@/lib/composer-preference";
 import { useSession } from "next-auth/react";
 import { accountRequestHeaders, getAccountScope } from "@/lib/account-scope";
@@ -123,8 +124,8 @@ function ScopedMediaCreationWorkspace({
   useEffect(() => { if (draftLoaded) try { sessionStorage.setItem(`ordinary-draft:${accountScope ?? "anonymous"}`, JSON.stringify(draft)); } catch { /* Live draft remains available. */ } }, [draft, draftLoaded, accountScope]);
   const [inputCapabilities, setInputCapabilities] = useState<GenerationInputCapabilities>(
     initialType === "image"
-      ? getImageInputCapabilities("nano-banana-2-1")
-      : getVideoInputCapabilities("Seedance 2.0 Mini")
+      ? getImageInputCapabilities(DEFAULT_IMAGE_MODEL_ID)
+      : getVideoInputCapabilities("Seedance 2.5 Flash")
   );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -171,7 +172,7 @@ function ScopedMediaCreationWorkspace({
       setComposerType(destination);
       setInputCapabilities(
         destination === "image"
-          ? getImageInputCapabilities("nano-banana-2-1")
+          ? getImageInputCapabilities(DEFAULT_IMAGE_MODEL_ID)
           : getVideoInputCapabilities("MiniMax H3 (Hailuo-03)")
       );
     }
@@ -223,7 +224,7 @@ function ScopedMediaCreationWorkspace({
     setComposerType(nextType);
     setInputCapabilities(
       nextType === "image"
-        ? getImageInputCapabilities("nano-banana-2-1")
+        ? getImageInputCapabilities(DEFAULT_IMAGE_MODEL_ID)
         : getVideoInputCapabilities("MiniMax H3 (Hailuo-03)")
     );
     if (warnAboutAttachments && draft.attachments.some((attachment) => attachment.kind !== "image")) {
@@ -426,7 +427,7 @@ function ScopedMediaCreationWorkspace({
               <div ref={scrollRef} className={isHome ? "hidden" : "min-h-0 flex-1 overflow-y-auto"}>{!isHome && <CreationStream creations={creations.filter(c => !c.parameters?.agentConversationId)} onReprompt={restoreCreation} onReference={referenceAsset} onDetails={openDetails} onChange={updateCreation} />}</div>
               <div className={isHome ? "relative z-30 shrink-0 px-4 pb-12 md:px-8 md:pb-16" : "pointer-events-none absolute inset-x-0 bottom-0 z-30 px-3 pb-3 sm:px-5 sm:pb-5 lg:px-8 lg:pb-6"}>
                 <div className="pointer-events-auto mx-auto w-full max-w-4xl rounded-ui-xl border border-border bg-background p-2.5 shadow-[0_18px_54px_rgb(17_17_17/0.12)] sm:p-3">
-                  {!agentMode && <ComposerAttachments attachments={draft.attachments} pendingAttachments={pendingAttachments} numberedReferences={composerType === "video" && inputCapabilities.numberedReferences} onRemove={(id) => setDraft((current) => ({ ...current, attachments: current.attachments.filter((attachment) => attachment.id !== id) }))} />}
+                  {!agentMode && <ComposerAttachments attachments={draft.attachments} pendingAttachments={pendingAttachments} numberedReferences={inputCapabilities.numberedReferences} onRemove={(id) => setDraft((current) => ({ ...current, attachments: current.attachments.filter((attachment) => attachment.id !== id) }))} />}
                   {agentMode ? <AgentComposer onModeChange={(type) => { setAgentMode(false); setType(type); }} /> : composer}
                 </div>
               </div>

@@ -14,7 +14,7 @@
   - **`FN_JP_Search_ImageToVideo_02`**（ID `24616246481`）：日本所在地、仅 Google 搜索、每日预算 US\$20/天、Manual CPC（ECPC 关）默认出价 US\$1.10、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/ja/video`、7 个已验证关键词、12 标题 + 4 描述 RSA、4 条符合条件宣传信息。
 - **服务端归因白名单同步**：`lib/signup-campaign.ts` 的 `SEARCH_CAMPAIGNS` 已新增 `24616214861` 与 `24616246481`，保障新系列点击注册后正常写入 `SignupCampaign`。
 
-## 模型升级：Nano Banana 3、Kling Image 4.0、HappyWan、Seedance 2.5 Flash、Gemini Omni 1.2 Flash、Kling 4.0 Flash（2026-12-09，本地已验证，待生产发布）
+## 模型升级：Nano Banana 3、Kling Image 4.0、HappyWan、Seedance 2.5 Flash、Gemini Omni 1.2 Flash、Kling 4.0 Flash（2026-12-10，已上线）
 
 - **产品文档与合同**：已按用户确认更新 [PRODUCT](./docs/PRODUCT.md) §6 / §6.5 / §6.6 / §7 / §7.4 / §7.5 / §21.3.1 / §22.5 与 [KIE 合同快照](./docs/KIE-MODEL-CONTRACTS.json)（新增 `nano-banana-3`、`kling-4-0/image`、`happywan/video`、`bytedance/seedance-2-5-flash`、`google/gemini-omni-flash-1-2`、`kling-4.0/flash-reference-to-video` OpenAPI 合同与价格记录，保留已退役模型历史条目）。当前本地在售为 **5 图片 / 7 视频**：
   - **图片（5 项）**：`Nano Banana 3`（默认）、`Grok Imagine Image 2.0`、`GPT Image 2.6 Flare`（Agent 默认）、`GPT Image 2.6 Sunburst`（模板默认）、`Kling Image 4.0`。

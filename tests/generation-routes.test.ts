@@ -77,7 +77,7 @@ test("generation and deletion route boundaries with an isolated database", { ski
     const creations = load<CreationsRoute>("app/api/creations/route.ts");
     const deletion = load<AccountRoute>("app/api/account/route.ts");
     const reserve = (type: "image" | "video" = "image") => lifecycle.reserveGeneration({
-      account, type, prompt: "Fixture", modelOptionId: type === "image" ? "gpt-image-2-text-to-image" : "geminiomni11_720_4",
+      account, type, prompt: "Fixture", modelOptionId: type === "image" ? "gpt-image-2-text-to-image" : "geminiomni12_720_4",
       creditsCost: 2, parameters: { model: "Fixture", runId: "shared-run" }, inputs: [],
     });
     const complete = async () => {
@@ -119,8 +119,8 @@ test("generation and deletion route boundaries with an isolated database", { ski
         return Response.json({ code: 200, data: { state: "success", resultJson: JSON.stringify({ resultUrls: ["https://example.test/output.png"] }) } });
       });
       const pending = Array.from({ length: 12 }, (_, index) => (index % 2
-        ? f.video.POST(request("/api/veo/generate", { prompt: "Fixture", modelOptionId: "geminiomni11_720_4", aspectRatio: "16:9" }))
-        : f.image.POST(request("/api/generate", { prompt: "Fixture", model: "nano-banana-2-1", outputCount: 4 }))).then((response) => {
+        ? f.video.POST(request("/api/veo/generate", { prompt: "Fixture", modelOptionId: "geminiomni12_720_4", aspectRatio: "16:9" }))
+        : f.image.POST(request("/api/generate", { prompt: "Fixture", model: "nano-banana-3", outputCount: 4 }))).then((response) => {
           if (response.status === 429 && ++rejectedCount === 7) sevenRejected();
           return response;
         }));
@@ -144,7 +144,7 @@ test("generation and deletion route boundaries with an isolated database", { ski
       const imageRequest = request("/api/generate", { prompt: "Fixture" });
       imageRequest.headers.set(ACCOUNT_SCOPE_HEADER, oldScope);
       assert.equal((await f.image.POST(imageRequest)).status, 401);
-      const videoRequest = request("/api/veo/generate", { prompt: "Fixture", modelOptionId: "geminiomni11_720_4" });
+      const videoRequest = request("/api/veo/generate", { prompt: "Fixture", modelOptionId: "geminiomni12_720_4" });
       videoRequest.headers.set(ACCOUNT_SCOPE_HEADER, oldScope);
       assert.equal((await f.video.POST(videoRequest)).status, 401);
       const deleteRequest = new Request("http://localhost/api/account", { method: "DELETE",
@@ -183,7 +183,7 @@ test("generation and deletion route boundaries with an isolated database", { ski
       t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
         urls.push(String(input)); return Response.json({ code: 200, data: { successFlag: 0 } });
       });
-      const response = await f.video.GET(request(`/api/veo/generate?taskId=${attached.taskId}&modelOptionId=geminiomni11_720_4`));
+      const response = await f.video.GET(request(`/api/veo/generate?taskId=${attached.taskId}&modelOptionId=geminiomni12_720_4`));
       assert.equal((await response.json()).pending, true);
       assert.ok(urls[0].includes("/api/v1/veo/record-info"));
       await db.generation.update({ where: { id: generation.id }, data: { status: "failed", modelOptionId: null, error: "Generation timeout" } });
@@ -217,7 +217,7 @@ test("generation and deletion route boundaries with an isolated database", { ski
       t.mock.method(globalThis, "fetch", async () => { calls++; throw new Error("Provider must not be called"); });
       const media = await db.mediaAsset.create({ data: { userId: f.account.id, type: "image", origin: "uploaded",
         url: "https://fixture.public.blob.vercel-storage.com/large-input.png", contentType: "image/png", sizeBytes: 31 * 1024 * 1024 } });
-      const large = await f.image.POST(request("/api/generate", { prompt: "Fixture", model: "nano-banana-2-1", imageUrls: [media.url] }));
+      const large = await f.image.POST(request("/api/generate", { prompt: "Fixture", model: "nano-banana-3", imageUrls: [media.url] }));
       assert.equal((await large.json()).errorCode, "file_too_large");
       for (const body of [[], { prompt: "Fixture", model: "constructor" }, { prompt: "Fixture", imageUrls: [1] }]) {
         assert.equal((await f.image.POST(request("/api/generate", body))).status, 400);
@@ -225,7 +225,7 @@ test("generation and deletion route boundaries with an isolated database", { ski
       for (const body of [
         { prompt: "Fixture", modelOptionId: "veo31_fast_8" },
         { prompt: "Fixture", modelOptionId: "constructor" },
-        { prompt: "Fixture", modelOptionId: "geminiomni11_720_4", inputs: [{ url: media.url, kind: "unknown" }] },
+        { prompt: "Fixture", modelOptionId: "geminiomni12_720_4", inputs: [{ url: media.url, kind: "unknown" }] },
       ]) assert.equal((await f.video.POST(request("/api/veo/generate", body))).status, 400);
       assert.equal(calls, 0);
       assert.equal(await f.balance(), 1000);
@@ -349,7 +349,7 @@ test("generation and deletion route boundaries with an isolated database", { ski
       t.mock.method(f.lifecycle, "failGeneration", async () => { throw new Error("Database unavailable"); });
       t.mock.method(globalThis, "fetch", async () => { throw new Error("Provider response lost"); });
       for (const [route, path, body] of [[f.image, "/api/generate", { prompt: "Fixture" }],
-        [f.video, "/api/veo/generate", { prompt: "Fixture", modelOptionId: "geminiomni11_720_4", aspectRatio: "16:9" }]] as const) {
+        [f.video, "/api/veo/generate", { prompt: "Fixture", modelOptionId: "geminiomni12_720_4", aspectRatio: "16:9" }]] as const) {
         const response = await route.POST(request(path, body));
         const data = await response.json();
         assert.equal(response.status, 503); assert.equal(data.status, "unknown");
@@ -432,7 +432,7 @@ test("generation and deletion route boundaries with an isolated database", { ski
     const f = await fixture();
     try {
       const first = await f.complete();
-      await f.lifecycle.reserveGeneration({ account: f.account, type: "video", prompt: "Reference", modelOptionId: "geminiomni11_720_4", creditsCost: 2,
+      await f.lifecycle.reserveGeneration({ account: f.account, type: "video", prompt: "Reference", modelOptionId: "geminiomni12_720_4", creditsCost: 2,
         parameters: {}, inputs: [{ media: first.media, role: "input", type: "image", position: 0 }] });
       await f.mutations.deleteCreationOutputs(f.account, { id: first.reserved.id, url: first.media.url });
       assert.equal(f.deleted.length, 0);
@@ -440,7 +440,7 @@ test("generation and deletion route boundaries with an isolated database", { ski
       const second = await f.complete();
       await f.mutations.deleteCreationOutputs(f.account, { id: second.reserved.id, url: second.media.url });
       const balance = await f.balance();
-      await assert.rejects(f.lifecycle.reserveGeneration({ account: f.account, type: "video", prompt: "Too late", modelOptionId: "geminiomni11_720_4", creditsCost: 2,
+      await assert.rejects(f.lifecycle.reserveGeneration({ account: f.account, type: "video", prompt: "Too late", modelOptionId: "geminiomni12_720_4", creditsCost: 2,
         parameters: {}, inputs: [{ media: second.media, role: "input", type: "image", position: 0 }] }));
       assert.deepEqual(f.deleted, [second.media.url]);
       assert.equal(await f.balance(), balance);

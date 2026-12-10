@@ -14,6 +14,7 @@ test("retired image provider IDs still resolve to their original model names", (
   for (const [id, name] of [
     ["gpt-image-2-image-to-image", "GPT Image 2"],
     ["nano-banana-2", "Nano Banana 2"],
+    ["nano-banana-2-1", "Nano Banana 2.1"],
     ["qwen3/pro-image-to-image", "Qwen Image 3.0 Pro"],
     ["seedream/5-pro-text-to-image", "Seedream 5.0 Pro"],
   ]) assert.equal(getCreationParameters(creation("image", id))?.model, name);

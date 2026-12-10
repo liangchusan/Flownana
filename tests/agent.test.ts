@@ -17,7 +17,7 @@ test("Agent quote defaults and exact text use server-owned pricing and capabilit
 test("Agent video defaults and account allowance reject unsupported requests", () => {
   const p = { ...proposal, type: "video", directions: [] };
   const q = buildQuote(p, [], { userText: "" });
-  assert.equal(q.model, "Seedance 2.0 Mini"); assert.equal(q.resolution, "720P"); assert.equal(q.duration, 5); assert.equal(q.sound, true); assert.equal(q.count, 1);
+  assert.equal(q.model, "Seedance 2.5 Flash"); assert.equal(q.resolution, "720P"); assert.equal(q.duration, 5); assert.equal(q.sound, true); assert.equal(q.count, 1);
   assert.throws(() => buildQuote({ ...p, count: 2 }, [], { userText: "" }));
   assert.throws(() => buildQuote({ ...p, resolution: "1080P" }, [], { userText: "", maxVideoResolution: "720P" }));
 });
@@ -38,8 +38,8 @@ test("Agent whitelist and sound are enforced independently of hidden UI controls
   const video = { ...proposal, type: "video", directions: [] };
   assert.equal(buildQuote({ ...video, sound: false }, [], { userText: "silent" }).sound, false);
   assert.equal(buildQuote({ ...video, model: "MiniMax H3" }, [], { userText: "" }).sound, true);
-  assert.equal(buildQuote({ ...video, model: "Gemini Omni 1.1 Flash", duration: 4 }, [], { userText: "" }).sound, true);
-  assert.throws(() => buildQuote({ ...video, model: "Gemini Omni 1.1 Flash", duration: 4, sound: false }, [], { userText: "" }), /sound/);
+  assert.equal(buildQuote({ ...video, model: "Gemini Omni 1.2 Flash", duration: 4 }, [], { userText: "" }).sound, true);
+  assert.throws(() => buildQuote({ ...video, model: "Gemini Omni 1.2 Flash", duration: 4, sound: false }, [], { userText: "" }), /sound/);
   assert.throws(() => buildQuote({ ...video, model: "MiniMax H3", resolution: "2K" }, [], { userText: "", maxVideoResolution: "4K" }), /resolution/);
   assert.throws(() => buildQuote({ ...proposal, aspectRatio: "3:2" }, [], { userText: "" }), /ratio/);
   const refs = [{ url: "https://example.test/input.png", kind: "image", role: "subject" }];

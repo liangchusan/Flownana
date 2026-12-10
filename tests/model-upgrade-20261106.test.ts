@@ -14,7 +14,7 @@ const clip = (durationSeconds: number) => ({ kind: "video" as const, url: "https
 const proposal = { type: "video", model: "Kling 4.0", prompt: "Move the camera", summary: "A scene", exactText: [] };
 
 test("Kling prices every output duration with and without actual video references", () => {
-  for (const option of VIDEO_MODEL_OPTIONS.filter(o => o.family === "kling")) {
+  for (const option of VIDEO_MODEL_OPTIONS.filter(o => o.providerModel === "kling-4.0/reference-to-video")) {
     const [noVideoRate, videoRate] = option.resolution === "720P" ? [28.5, 17] : [42.5, 25.5];
     assert.equal(getVideoGenerationCredits(option), Math.round(noVideoRate * option.duration * 0.2));
     for (const seconds of [2, 5, 10, 15.125, 30]) {

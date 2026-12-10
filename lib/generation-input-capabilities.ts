@@ -49,7 +49,24 @@ export function getImageInputCapabilities(
     };
   }
 
-  const maxImages = modelId === "grok-imagine-image-2-0" ? 5 : (modelId === "seedream-5-pro" || modelId === "nano-banana-2-1") ? 10 : modelId.startsWith("gpt-image-2-5-") || modelId.startsWith("gpt-image-2-6-") ? 16 : 1;
+  if (modelId === "kling-image-4-0") {
+    return {
+      maxImages: 10,
+      imageContentTypes: getImageInputTypes(modelId),
+      maxImageBytes: DEFAULT_MAX_IMAGE_BYTES,
+      imageRequired: false,
+      imageRoles: Array.from({ length: 10 }, (_, i) => `@image_${i + 1}`),
+      numberedReferences: true,
+      acceptsVideo: false,
+      acceptsAudio: false,
+      maxVideos: 0,
+      maxVideoBytes: DEFAULT_MAX_VIDEO_BYTES,
+      maxAudios: 0,
+      maxAudioBytes: DEFAULT_MAX_AUDIO_BYTES,
+    };
+  }
+
+  const maxImages = modelId === "grok-imagine-image-2-0" ? 5 : (modelId === "seedream-5-pro" || modelId === "nano-banana-2-1") ? 10 : modelId === "nano-banana-3" ? 14 : modelId.startsWith("gpt-image-2-5-") || modelId.startsWith("gpt-image-2-6-") ? 16 : 1;
   return {
     maxImages,
     imageContentTypes: getImageInputTypes(modelId),
@@ -68,7 +85,7 @@ export function getImageInputCapabilities(
 export function getVideoInputCapabilities(
   modelName: string
 ): GenerationInputCapabilities {
-  if (modelName === "Kling 4.0") {
+  if (modelName === "Kling 4.0" || modelName === "Kling 4.0 Flash") {
     return {
       imageContentTypes: ["image/jpeg", "image/png", "image/webp"],
       videoContentTypes: ["video/mp4"],
@@ -76,9 +93,24 @@ export function getVideoInputCapabilities(
       maxImages: 10, maxImageBytes: 10 * 1024 * 1024, imageRequired: false,
       imageRoles: Array.from({ length: 10 }, (_, i) => `@image_${i + 1}`),
       acceptsVideo: true, maxVideos: 5, maxVideoBytes: 10 * 1024 * 1024,
-      videoDuration: { min: 2, max: 30, maxTotal: 30 }, maxReferences: 15,
+      videoDuration: modelName === "Kling 4.0 Flash" ? { min: 2, max: 20, maxTotal: 20 } : { min: 2, max: 30, maxTotal: 30 }, maxReferences: 15,
       numberedReferences: true,
       acceptsAudio: false, maxAudios: 0, maxAudioBytes: DEFAULT_MAX_AUDIO_BYTES,
+    };
+  }
+  if (modelName === "Gemini Omni 1.2 Flash") {
+    return {
+      imageContentTypes: ["image/jpeg", "image/png", "image/webp"],
+      maxImages: 6,
+      maxImageBytes: DEFAULT_MAX_IMAGE_BYTES,
+      imageRequired: false,
+      imageRoles: Array.from({ length: 6 }, (_, index) => `Reference ${index + 1}`),
+      acceptsVideo: false,
+      acceptsAudio: false,
+      maxVideos: 0,
+      maxVideoBytes: DEFAULT_MAX_VIDEO_BYTES,
+      maxAudios: 0,
+      maxAudioBytes: DEFAULT_MAX_AUDIO_BYTES,
     };
   }
   if (["Gemini Omni Video", "Gemini Omni 1.1 Flash"].includes(modelName)) {
@@ -93,6 +125,24 @@ export function getVideoInputCapabilities(
       maxVideos: 0,
       maxVideoBytes: DEFAULT_MAX_VIDEO_BYTES,
       maxAudios: 0,
+      maxAudioBytes: DEFAULT_MAX_AUDIO_BYTES,
+    };
+  }
+  if (modelName === "HappyWan") {
+    return {
+      imageContentTypes: ["image/jpeg", "image/png", "image/webp"],
+      imageGeometry: { minSide: 240, maxSide: 8000, minRatio: 1 / 8, maxRatio: 8 },
+      maxImages: 10,
+      maxImageBytes: DEFAULT_MAX_IMAGE_BYTES,
+      imageRequired: false,
+      imageRoles: Array.from({ length: 10 }, (_, index) =>
+        index === 0 ? "First frame / Reference 1" : index === 1 ? "Last frame / Reference 2" : `Reference ${index + 1}`
+      ),
+      acceptsVideo: true,
+      acceptsAudio: true,
+      maxVideos: 1,
+      maxVideoBytes: DEFAULT_MAX_VIDEO_BYTES,
+      maxAudios: 1,
       maxAudioBytes: DEFAULT_MAX_AUDIO_BYTES,
     };
   }
@@ -117,15 +167,16 @@ export function getVideoInputCapabilities(
       maxAudioBytes: DEFAULT_MAX_AUDIO_BYTES,
     };
   }
-  if (modelName === "Seedance 2.0 Mini") {
+  if (modelName === "Seedance 2.0 Mini" || modelName === "Seedance 2.5 Flash") {
+    const maxImages = modelName === "Seedance 2.5 Flash" ? 10 : 9;
     return {
       imageContentTypes: ["image/jpeg", "image/png", "image/webp"],
       imageGeometry: { minSide: 300, maxSide: 6000, minRatio: 0.4, maxRatio: 2.5, exclusive: true },
       videoGeometry: { minSide: 300, maxSide: 6000, minRatio: 0.4, maxRatio: 2.5, minPixels: 409600, maxPixels: 927408, minFrameRate: 24, maxFrameRate: 60 },
-      maxImages: 9,
+      maxImages,
       maxImageBytes: 30 * 1024 * 1024,
       imageRequired: false,
-      imageRoles: Array.from({ length: 9 }, (_, index) => `Reference ${index + 1}`),
+      imageRoles: Array.from({ length: maxImages }, (_, index) => `Reference ${index + 1}`),
       acceptsVideo: true,
       acceptsAudio: true,
       maxVideos: 3,

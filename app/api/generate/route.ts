@@ -32,7 +32,7 @@ import {
   enforceInputMediaSize,
 } from "@/lib/media-assets";
 
-import { getImageAspectRatios, getImagePromptMinLength, IMAGE_PROMPT_MAX_LENGTH, isSupportedImageInputType } from "@/lib/image-model-capabilities";
+import { getImageAspectRatios, getImagePromptMinLength, IMAGE_PROMPT_MAX_LENGTH, imageReferencePromptIssue, isSupportedImageInputType } from "@/lib/image-model-capabilities";
 
 type PersistedGenerationParameters = Record<string, string | number>;
 export const maxDuration = 300;
@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
     const modelOption = IMAGE_MODEL_OPTION_MAP[modelId];
     const hasResolution = modelOption.resolutions?.length !== 0;
     if (!hasResolution && resolution != null) return imageErrorResponse("invalid_parameters");
-    const res = (resolution?.trim() || "1K").toUpperCase() as ImageResolutionKey;
+    const res = (resolution?.trim() || modelOption.resolutions?.[0] || "1K").toUpperCase() as ImageResolutionKey;
     const ar = aspectRatio?.trim().toLowerCase() || "1:1";
     if (hasResolution && !(modelOption.resolutions ?? ["1K", "2K", "4K"]).includes(res)) {
       return imageErrorResponse("invalid_parameters");
@@ -92,6 +92,8 @@ export async function POST(request: NextRequest) {
     if (!Array.isArray(sources) || sources.some((source) => typeof source !== "string" || !source.trim())) {
       return imageErrorResponse("invalid_parameters");
     }
+    const referencePromptIssue = imageReferencePromptIssue(modelId, prompt.trim(), sources.length);
+    if (referencePromptIssue) return imageErrorResponse("invalid_parameters", 400, { message: referencePromptIssue });
     if (!getImageAspectRatios(modelId, res, sources.length).includes(ar)) return imageErrorResponse("invalid_parameters");
     const capabilities = getImageInputCapabilities(modelId);
     if (sources.length > capabilities.maxImages) return imageErrorResponse("invalid_parameters");
