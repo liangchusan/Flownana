@@ -7,6 +7,8 @@ export const SEARCH_CAMPAIGNS: Readonly<Record<string, string>> = {
   "24534838985": "FN_JP_Search_ImageToVideo_01",
   "24541079704": "FN_KR_Search_ImageToVideo_01",
   "24534842366": "FN_TW_Search_ImageToVideo_01",
+  "24616214861": "FN_TW_Search_ImageToVideo_02",
+  "24616246481": "FN_JP_Search_ImageToVideo_02",
 };
 export const CAMPAIGN_COOKIE = "flownana_signup_campaign";
 export const CAMPAIGN_RECEIPT = "flownana_campaign_withdrawal";

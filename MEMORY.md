@@ -1,8 +1,41 @@
 # Flownana 工程记忆
 
-更新：2026-12-09。本文只维护当前实现、部署、未发布工作和风险。
+更新：2026-12-10。本文只维护当前实现、部署、未发布工作和风险。
 产品及验收以 [PRODUCT](./docs/PRODUCT.md) 为准，UI 以 [DESIGN](./docs/DESIGN.md) 为准；
 目录地图见 [README](./README.md)，历史查阅见 [文档导航](./docs/README.md#历史资料)。
+
+## 台湾与日本每日预算新搜索系列配置（2026-12-10，已暂停待用户开启）
+
+- **共享否定词与转化目标核验**：
+  - 在 Google Ads（`ocid=8524389270`）创建全局共享否定词表 `FN_Global_Negatives_Core`（`sharedSetId=12385749704`，40 个中/英/日/韩否定词），并挂载至两条新系列。
+  - 核实账号转化目标：`Flownana (web) purchase`（`7826863367`，GA4 `purchase`）已是唯一主要转化操作；旧的未验证 `订阅`（`7753479250`）已为次要操作且未纳入账号默认目标。
+- **新建两条每日预算、仅桌面端搜索系列（均已暂停，花费 US\$0.00）**：
+  - **`FN_TW_Search_ImageToVideo_02`**（ID `24616214861`）：台湾所在地、仅 Google 搜索、每日预算 US\$20/天、Manual CPC（ECPC 关）默认出价 US\$0.90、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/zh-TW/video`、9 个已验证关键词、12 标题 + 4 描述 RSA、3 条符合条件宣传信息（已移除 1 条被误判的 `免下載線上製作`）。
+  - **`FN_JP_Search_ImageToVideo_02`**（ID `24616246481`）：日本所在地、仅 Google 搜索、每日预算 US\$20/天、Manual CPC（ECPC 关）默认出价 US\$1.10、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/ja/video`、7 个已验证关键词、12 标题 + 4 描述 RSA、4 条符合条件宣传信息。
+- **服务端归因白名单同步**：`lib/signup-campaign.ts` 的 `SEARCH_CAMPAIGNS` 已新增 `24616214861` 与 `24616246481`，保障新系列点击注册后正常写入 `SignupCampaign`。
+
+## 模型升级：Nano Banana 3、Kling Image 4.0、HappyWan、Seedance 2.5 Flash、Gemini Omni 1.2 Flash、Kling 4.0 Flash（2026-12-09，本地已验证，待生产发布）
+
+- **产品文档与合同**：已按用户确认更新 [PRODUCT](./docs/PRODUCT.md) §6 / §6.5 / §6.6 / §7 / §7.4 / §7.5 / §21.3.1 / §22.5 与 [KIE 合同快照](./docs/KIE-MODEL-CONTRACTS.json)（新增 `nano-banana-3`、`kling-4-0/image`、`happywan/video`、`bytedance/seedance-2-5-flash`、`google/gemini-omni-flash-1-2`、`kling-4.0/flash-reference-to-video` OpenAPI 合同与价格记录，保留已退役模型历史条目）。当前本地在售为 **5 图片 / 7 视频**：
+  - **图片（5 项）**：`Nano Banana 3`（默认）、`Grok Imagine Image 2.0`、`GPT Image 2.6 Flare`（Agent 默认）、`GPT Image 2.6 Sunburst`（模板默认）、`Kling Image 4.0`。
+  - **视频（7 项）**：`Seedance 2.5 Flash`（直接与 Agent 默认）、`Gemini Omni 1.2 Flash`、`HappyWan`、`MiniMax H3 (Hailuo-03)`、`Grok Imagine Video 1.5`、`Kling 4.0`、`Kling 4.0 Flash`。
+- **Nano Banana 3 替换 2.1**：
+  - [lib/generation-pricing.ts](./lib/generation-pricing.ts)：新增 `nano-banana-3`（`Nano Banana 3`，`1K/2K/4K` 对应 `1/2/3` 积分），替代首位并将 `DEFAULT_IMAGE_MODEL_ID` 切至 `nano-banana-3`；将 `nano-banana-2-1` 移入 `ALL_IMAGE_MODEL_OPTIONS` 保留历史元数据，从 `IMAGE_MODEL_OPTIONS` / `AVAILABLE_IMAGE_MODEL_IDS` 移除。
+  - [lib/generation-input-capabilities.ts](./lib/generation-input-capabilities.ts) / [lib/image-model-capabilities.ts](./lib/image-model-capabilities.ts) / [lib/kie-image-request.ts](./lib/kie-image-request.ts)：`nano-banana-3` 参考图上限 `14` 张（20 MB、JPEG/PNG/WebP）、开放全部 7 项白名单比例，仅发送 `prompt`、`aspect_ratio`、`resolution` 及图生图有序 `image_input`（不发 `output_format` / `background`，按实际响应 `Content-Type` 落盘）；保留 `nano-banana-2-1` 历史兼容分支。
+- **Kling Image 4.0 接入**：
+  - [lib/generation-pricing.ts](./lib/generation-pricing.ts)：新增 `kling-image-4-0`（`Kling Image 4.0`，Provider ID `kling-4-0/image`，排在图片列表第 5 位），仅开放 `2K / 4K`；按 KIE 截图（`2K`: 11.3、`4K`: 17、每张参考图 `+0.5`）以 `Math.round((基础 + 0.5 × 参考图数) × 0.3)` 换算（`2K`: 3/4/5；`4K`: 5/6/7）。首版不接入 `8K`、`series`、`elements` 与 `kling-4-0/long-image`。
+  - [lib/generation-input-capabilities.ts](./lib/generation-input-capabilities.ts) / [lib/image-model-capabilities.ts](./lib/image-model-capabilities.ts) / [lib/kie-image-request.ts](./lib/kie-image-request.ts) / [app/api/generate/route.ts](./app/api/generate/route.ts)：最多 `10` 张参考图（**仅 JPEG/PNG**，20 MB）、`@image_1` 编号徽章与 `imageReferencePromptIssue` 校验；请求发送 `mode: "default"`、小写 `resolution`（`2k`/`4k`）、`aspect_ratio`、`count: 1` 与可选 `image_urls`；缺省分辨率回退 `modelOption.resolutions?.[0]`。
+- **HappyWan 替换 Wan 3.0 Video**：
+  - [lib/generation-pricing.ts](./lib/generation-pricing.ts) / [lib/generation-input-capabilities.ts](./lib/generation-input-capabilities.ts) / [lib/kie-video-request.ts](./lib/kie-video-request.ts) / [lib/video-generation-service.ts](./lib/video-generation-service.ts) / [lib/agent/contract.ts](./lib/agent/contract.ts)：新增 `happywan`（`HappyWan`，`happywan/video`，`480P/720P/1080P`、`2–45` 秒、7 项比例、默认有声可静音、`nsfw_checker: true`、10 图/1 视频/1 音频），按截图 `10/20/40` KIE 积分/秒折算为 `2/4/8` 平台积分/计费秒（输出 + 输入视频 ≤ 90 秒）；`Wan 3.0 Video`（`wan30_*`）移入 `LEGACY_VIDEO_MODEL_OPTIONS`；Agent 时长上限放宽至 45 秒。
+- **Seedance 2.5 Flash、Gemini Omni 1.2 Flash 替换与 Kling 4.0 Flash 接入**：
+  - [lib/generation-pricing.ts](./lib/generation-pricing.ts)：新增 `Seedance 2.5 Flash`（`bytedance/seedance-2-5-flash`，`480P/720P`、`4–30` 秒，无视频 `18.5/41`、有视频 `11.5/25.5` KIE 积分/秒）、`Gemini Omni 1.2 Flash`（`google/gemini-omni-flash-1-2`，`720P/1080P/4K`、`3–15` 秒、`Auto/16:9/9:16`，`9/10/22` KIE 积分/秒）与 `Kling 4.0 Flash`（`kling-4.0/flash-reference-to-video`，`720P`、`3–20` 秒、7 项比例，无视频 `17`、有视频 `11.3` × `D + max(V, D)`）；将 `Seedance 2.0 Mini`（`seedance2mini_*`）与 `Gemini Omni 1.1 Flash`（`geminiomni11_*`）移入 `LEGACY_VIDEO_MODEL_OPTIONS`。
+  - [lib/video-polling-target.ts](./lib/video-polling-target.ts)：修正 `seedance` 家族历史 Volcengine 回退仅限 `bytedance/seedance-2-mini`，确保 `seedance25flash_*` 始终走 KIE 轮询。
+  - [lib/kie-video-request.ts](./lib/kie-video-request.ts) / [lib/generation-input-capabilities.ts](./lib/generation-input-capabilities.ts) / [lib/video-model-capabilities.ts](./lib/video-model-capabilities.ts)：`Seedance 2.5 Flash` 首尾帧固定 `aspect_ratio: "adaptive"`、多模态参考固定 `omni_reference_task_type: "reference"`、10 图；`Gemini Omni 1.2 Flash` 发送整数 `duration`、`Auto → auto`、6 图 20 MB；`Kling 4.0 Flash` 复用 `@image_1`/`@video_1` 编号与参考视频 2–20 秒限制。
+  - [lib/agent/contract.ts](./lib/agent/contract.ts) / [lib/agent/understand.ts](./lib/agent/understand.ts) / [components/blocks/media-creation-workspace.tsx](./components/blocks/media-creation-workspace.tsx) / [components/creation/video-creation-form.tsx](./components/creation/video-creation-form.tsx) / [components/blocks/agent/agent-workspace.tsx](./components/blocks/agent/agent-workspace.tsx)：默认视频模型切至 `Seedance 2.5 Flash`，补齐 `Kling 4.0 Flash` 交互与三语词条。
+- **本地验证**：
+  - `npx tsc --noEmit`（0 错误）、`npm run test`（552 项：533 通过 / 19 环境依赖跳过 / 0 失败，含新增 [tests/nano-banana-3.test.ts](./tests/nano-banana-3.test.ts)、[tests/kling-image-4-0.test.ts](./tests/kling-image-4-0.test.ts)、[tests/happywan.test.ts](./tests/happywan.test.ts)、[tests/video-upgrade-20261209.test.ts](./tests/video-upgrade-20261209.test.ts) 及更新的定价/路由/请求/轮询/权限/合同审计测试）、`npm run lint`（0 错误 / 11 既有警告）、`npm run design:check`、`npm run build` 均已通过。
+  - 隔离本地生产构建（`127.0.0.1:3109`，清空 `KIE_API_KEY` / `OPENROUTER_API_KEY` / `NEXT_PUBLIC_GA_MEASUREMENT_ID` 并指向不可达本地 DB）在内置浏览器完成 1440px / 768px / 390px 验收（覆盖 `/`、`/image`、`/zh-TW/image`、`/video`、`/zh-TW/video`）：图片 5 项顺序与 `Kling Image 4.0` 校验、视频 7 项顺序（`Seedance 2.5 Flash` 默认、`Gemini Omni 1.2 Flash` 3–15s/27 credits、`HappyWan` 2–45s/180 credits、`Kling 4.0 Flash` 720P 3–20s/17 credits）、匿名 720P 权益上限、繁中译文、`Esc` 关闭重开及无横向溢出/控制台报错均通过（未登录状态下视频表单保留点击弹登录按钮，校验警告在面板内提示且登录后禁用提交）。
+- **剩余待办与风险**：未提交/未推送/未部署生产；独立定价页 `https://kie.ai/pricing` 因区域限制（`kie.ai/block`）未能交叉核对，仍需真实 KIE API 调用分别验证所有新增/替换模型的真实出图/出片、参考输入、实际账单及失败退款。
 
 ## 图片展示轻量化、加载占位与重试修复（2026-12-09，已上线）
 
