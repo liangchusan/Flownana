@@ -56,7 +56,7 @@ export function LoginDialog() {
     <div className="flex min-h-full items-center justify-center" onClick={event => { if (event.target === event.currentTarget) closeLoginDialog(); }}>
       <section className="relative grid w-full max-w-md overflow-hidden rounded-ui-xl bg-background shadow-float md:h-[592px] md:max-w-4xl md:grid-cols-2" aria-busy={connecting}>
         {desktop && <div className="relative hidden overflow-hidden bg-surface-dark md:block" aria-hidden="true">
-          <Image src="/brand/login-creative-showcase.png" alt="" fill sizes="448px" className="object-cover" loading="eager" />
+          <Image src="/brand/login-creative-showcase.webp" alt="" fill sizes="448px" className="object-cover" loading="eager" unoptimized />
         </div>}
         <div className="flex min-h-[420px] flex-col items-center bg-background px-6 pt-14 md:min-h-0 md:px-8 md:pt-20">
           <button type="button" aria-label={t("Close sign-in")} disabled={connecting} onClick={closeLoginDialog} className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-all duration-300 hover:bg-surface-soft hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45">

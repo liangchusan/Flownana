@@ -4,6 +4,19 @@
 产品及验收以 [PRODUCT](./docs/PRODUCT.md) 为准，UI 以 [DESIGN](./docs/DESIGN.md) 为准；
 目录地图见 [README](./README.md)，历史查阅见 [文档导航](./docs/README.md#历史资料)。
 
+## 静态资源压缩、强缓存、历史流懒加载与词典按需加载（2026-12-10，已上线）
+
+- **静态资源压缩与强缓存**：
+  - `public/templates/covers/` 16 张封面由 34.62 MB PNG 离线压为 640px WebP（`*-v2.webp`，共 1.05 MB），同步更新 [template-gallery.tsx](./components/blocks/home/template-gallery.tsx)（前 4 张 `priority`、其余懒加载、`unoptimized`）与 [catalog.json](./lib/image-templates/catalog.json)。
+  - `public/brand/` 新增 900px `login-creative-showcase.webp`（138 KB，替代 2.16 MB PNG 用于 [login-dialog.tsx](./components/auth/login-dialog.tsx)），并原地压缩 `login-creative-showcase.png`（439 KB）、`flownana-logo.png`（29 KB）、`flownana-mark.png`（33 KB）、`flownana-wordmark.png`（9.2 KB）、`google-g.png`（3.0 KB），保留透明通道与原文件名以兼容冒烟检查。
+  - [next.config.js](./next.config.js) 新增 `headers()`：`/fonts/*` 与 `/templates/covers/*` 配置 `public, max-age=31536000, immutable`，`/brand/*` 配置 `public, max-age=86400, stale-while-revalidate=604800`。
+- **历史流懒加载与 Home 免查库**：
+  - [creation-stream.tsx](./components/blocks/creation-stream.tsx) 与 [input-media.tsx](./components/creation/input-media.tsx) 仅对最新 3 组记录启用图片 `eager` / `fetchPriority="high"` 与视频 `preload="metadata"`，其余历史图片设为 `loading="lazy"`、历史视频结合 `IntersectionObserver`（`rootMargin: 240px`）进入近视口再预加载元数据。
+  - [app/page.tsx](./app/page.tsx)、[media-workspace-page.tsx](./app/_components/media-workspace-page.tsx) 与 [media-creation-workspace.tsx](./components/blocks/media-creation-workspace.tsx) 支持 `skipInitialHistory`：Home（`/`）跳过 SSR `getCreationHistory()` 与后台轮询，切至 `/image`、`/video`、`/assets` 后立即拉取。
+- **多语言词典按需拆分**：
+  - 将无 JSON 依赖的 `createTranslator` 与 `translateGenerationMessage` 移入 [lib/locale-format.ts](./lib/locale-format.ts)，新增客户端动态加载器 [lib/locale-messages-client.ts](./lib/locale-messages-client.ts)；[app/layout.tsx](./app/layout.tsx) 仅向 [locale-provider.tsx](./components/layout/locale-provider.tsx) 传入当前语言词典，英文页 0 KB 词典开销，客户端切语言时动态按需加载对应 JSON。
+- **本地验证**：`npx tsc --noEmit`（0 错误）、`npm run test`（554 项：535 通过 / 19 跳过 / 0 失败，含 [tests/localization.test.ts](./tests/localization.test.ts) 新增词典与缓存头单测）、`npm run lint`（0 错误 / 12 既有警告）、`npm run design:check`、`npm run build` 均已通过；代码已推送至 GitHub `main`，触发 Vercel Production 自动部署。
+
 ## 台湾与日本每日预算新搜索系列配置（2026-12-10，已启用投放，日预算合计 US\$40/天）
 
 - **共享否定词与转化目标核验**：

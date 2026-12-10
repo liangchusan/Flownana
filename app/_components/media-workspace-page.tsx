@@ -15,20 +15,23 @@ export async function MediaWorkspacePage({
   initialType,
   initialView = "create",
   initialAgentMode = false,
+  skipInitialHistory = false,
   searchParams,
 }: {
   initialType: ActiveComposerType;
   initialView?: WorkspaceView;
   initialAgentMode?: boolean;
+  skipInitialHistory?: boolean;
   searchParams?: WorkspaceSearchParams;
 }) {
   const session = await getServerSession(authOptions);
-  const initialCreations = session?.user?.id
+  const shouldLoadHistory = !skipInitialHistory && Boolean(session?.user?.id);
+  const initialCreations = shouldLoadHistory && session?.user?.id
     ? await getCreationHistory({ userId: session.user.id, accountCreatedAt: session.user.accountCreatedAt })
     : [];
   // This server-only timestamp records completion of the uncached DB read.
   // eslint-disable-next-line react-hooks/purity
-  const historyLoadedAt = Date.now();
+  const historyLoadedAt = shouldLoadHistory ? Date.now() : undefined;
   const params = searchParams ? await searchParams : {};
   const prompt = typeof params.prompt === "string" ? params.prompt : undefined;
   const model = typeof params.model === "string" ? params.model : undefined;

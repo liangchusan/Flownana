@@ -9,5 +9,5 @@ export default async function HomePage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  return <MediaWorkspacePage initialType="image" initialAgentMode={params.mode === "agent"} />;
+  return <MediaWorkspacePage initialType="image" initialAgentMode={params.mode === "agent"} skipInitialHistory />;
 }

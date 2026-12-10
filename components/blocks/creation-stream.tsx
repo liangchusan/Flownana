@@ -25,7 +25,7 @@ import { MediaPreviewModal } from "@/components/ui/media-preview-modal";
 import { ResilientMedia, type MediaLoadState } from "@/components/ui/resilient-media";
 import { IMAGE_DISPLAY_WIDTHS } from "@/lib/media-retry";
 import { useToast } from "@/components/blocks/app-toast-provider";
-import { translateGenerationMessage, type Translate } from "@/lib/locale-messages";
+import { translateGenerationMessage, type Translate } from "@/lib/locale-format";
 import { creationIdentity, formatConversationTimestamp, formatProcessingDuration, getCreationRunRemovalTarget, shouldShowConversationTimestamp, type CreationHistoryItem } from "@/lib/creation-history";
 import { getCreationParameters } from "@/lib/creation-details";
 import { buildCreationDownloadPath } from "@/lib/creation-download";
@@ -85,20 +85,48 @@ export function VideoResult({
   url,
   prompt,
   audioDisabled,
+  priority = false,
   onOpen,
 }: {
   creationId: string;
   url: string;
   prompt: string;
   audioDisabled: boolean;
+  priority?: boolean;
   onOpen: () => void;
 }) {
   const t = useTranslation();
+  const containerRef = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLVideoElement>(null);
+  const [shouldPreload, setShouldPreload] = useState(priority);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+
+  useEffect(() => {
+    if (priority) setShouldPreload(true);
+  }, [priority]);
+
+  useEffect(() => {
+    if (shouldPreload) return;
+    const node = containerRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") {
+      setShouldPreload(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setShouldPreload(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "240px" }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [shouldPreload]);
 
   const updateDuration = (video: HTMLVideoElement) => {
     setDuration(Number.isFinite(video.duration) ? video.duration : 0);
@@ -122,6 +150,7 @@ export function VideoResult({
   }, [url]);
 
   const play = () => {
+    setShouldPreload(true);
     ref.current?.play().catch(() => undefined);
   };
 
@@ -133,6 +162,7 @@ export function VideoResult({
   };
 
   const togglePlayback = () => {
+    setShouldPreload(true);
     const video = ref.current;
     if (!video) return;
     if (video.paused) {
@@ -152,13 +182,13 @@ export function VideoResult({
   return (
     <ResilientMedia creationId={creationId} url={url} label={t("Video")} className="max-w-lg rounded-ui-lg">
       {({ src, onError, onReady }) => (
-        <div onMouseEnter={play} onMouseLeave={reset} className="group/video relative inline-flex max-w-full overflow-hidden rounded-ui-lg bg-surface-dark focus-within:ring-2 focus-within:ring-primary">
+        <div ref={containerRef} onMouseEnter={play} onMouseLeave={reset} className="group/video relative inline-flex max-w-full overflow-hidden rounded-ui-lg bg-surface-dark focus-within:ring-2 focus-within:ring-primary">
           <video
             ref={ref}
             src={src}
             muted={muted || audioDisabled}
             playsInline
-            preload="metadata"
+            preload={shouldPreload ? "metadata" : "none"}
             onError={onError}
             onLoadedData={(event) => {
               onReady();
@@ -365,6 +395,7 @@ function CreationImageResult({
   creation,
   url,
   isFourPortraits,
+  priority = false,
   onOpen,
   onReference,
   onDelete,
@@ -373,6 +404,7 @@ function CreationImageResult({
   creation: CreationHistoryItem;
   url: string;
   isFourPortraits: boolean;
+  priority?: boolean;
   onOpen: () => void;
   onReference: () => void;
   onDelete: () => void;
@@ -427,6 +459,8 @@ function CreationImageResult({
                 ref={imgRef}
                 src={src}
                 alt={creation.prompt}
+                loading={priority ? "eager" : "lazy"}
+                fetchPriority={priority ? "high" : "low"}
                 decoding="async"
                 onError={onError}
                 onLoad={onReady}
@@ -574,6 +608,7 @@ export function CreationStream({
   return (
     <div className="mx-auto w-full max-w-5xl space-y-12 px-4 pb-96 pt-8 sm:px-6 sm:pb-80 lg:px-8 lg:pb-72">
       {runs.map((run, runIndex) => {
+        const isRecentRun = runIndex >= runs.length - 3;
         const cells = [...run.creations];
         const metadata = getRunMetadata(run, t);
         const firstCreation = run.creations[0];
@@ -604,7 +639,7 @@ export function CreationStream({
                   <div className="flex flex-wrap justify-end gap-2">
                     {firstCreation.inputUrls.map((url, index) => (
                       <div key={`${url}-${index}`} className="relative inline-flex max-h-36 max-w-48 overflow-hidden rounded-ui-lg bg-surface-soft">
-                        <InputMedia creationId={firstCreation.taskId || firstCreation.id} url={url} index={index} kind={firstCreation.parameters?.inputKinds?.[index]} />
+                        <InputMedia creationId={firstCreation.taskId || firstCreation.id} url={url} index={index} kind={firstCreation.parameters?.inputKinds?.[index]} priority={isRecentRun} />
                       </div>
                     ))}
                   </div>
@@ -651,6 +686,7 @@ export function CreationStream({
                         creation={creation}
                         url={url}
                         isFourPortraits={isFourPortraits}
+                        priority={isRecentRun}
                         onOpen={() => setViewer({ creation, url })}
                         onReference={() => onReference(creation, url)}
                         onDelete={() => setPendingDelete({ creation, url })}
@@ -662,7 +698,7 @@ export function CreationStream({
                     <div key={key} className={`group/result relative min-w-0 ${creation.type === "music" ? "w-full max-w-lg" : "w-fit max-w-full"}`}>
                       {creation.parameters?.templateDirection && <p className="mb-2 text-sm font-medium">{creation.parameters.templateDirection}</p>}
                       {creation.parameters?.templateId && creation.status === "success" && <button type="button" onClick={() => onReprompt(creation)} className="mb-2 min-h-11 rounded-ui border border-border px-3 text-sm transition-all duration-300 hover:bg-surface-soft focus-visible:ring-2 focus-visible:ring-primary">{t("Continue editing")}</button>}
-                      {creation.type === "video" ? <VideoResult creationId={creation.taskId || creation.id} url={url} prompt={creation.prompt} audioDisabled={getCreationParameters(creation)?.audio?.toLowerCase() === "off"} onOpen={() => setViewer({ creation, url })} /> : <div className="relative w-full max-w-lg"><ResilientMedia creationId={creation.taskId || creation.id} url={url} label={t("Audio")} className="min-h-0 rounded-ui-lg py-4">{({ src, onError, onReady }) => <audio src={src} controls onError={onError} onCanPlay={onReady} className="w-full" />}</ResilientMedia></div>}
+                      {creation.type === "video" ? <VideoResult creationId={creation.taskId || creation.id} url={url} prompt={creation.prompt} audioDisabled={getCreationParameters(creation)?.audio?.toLowerCase() === "off"} priority={isRecentRun} onOpen={() => setViewer({ creation, url })} /> : <div className="relative w-full max-w-lg"><ResilientMedia creationId={creation.taskId || creation.id} url={url} label={t("Audio")} className="min-h-0 rounded-ui-lg py-4">{({ src, onError, onReady }) => <audio src={src} controls onError={onError} onCanPlay={onReady} className="w-full" />}</ResilientMedia></div>}
                       <ResultActions creation={creation} url={url} onReference={() => onReference(creation, url)} onDelete={() => setPendingDelete({ creation, url })} />
                     </div>
                   );

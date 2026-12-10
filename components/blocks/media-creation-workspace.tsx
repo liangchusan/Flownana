@@ -204,7 +204,7 @@ function ScopedMediaCreationWorkspace({
   const activeGenerationCount = creations.filter((creation) => ["pending", "generating", "processing"].includes(creation.status) && !(creation.optimistic && creation.statusUncertain && !creation.taskId)).length;
 
   useEffect(() => {
-    if (!accountScope) return;
+    if (!accountScope || isHome) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const refresh = async () => {
@@ -226,7 +226,7 @@ function ScopedMediaCreationWorkspace({
     if (initialDelay) timer = setTimeout(refresh, initialDelay);
     else void refresh();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [accountScope]);
+  }, [accountScope, isHome]);
 
   const updateCreation = (identity: string, patch: Partial<CreationHistoryItem>) => {
     mutationRevision.current += 1;

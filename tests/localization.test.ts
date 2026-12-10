@@ -4,6 +4,7 @@ import { LOCALES, homepageLocale, localizedRoute, localizePath } from "../lib/lo
 import { publicCampaignHref, safePage } from "../lib/analytics-policy.ts";
 import { checkoutBillingUrl, checkoutCancelUrl } from "../lib/checkout-return.ts";
 import { createSourceLoader } from "./helpers/load-source.ts";
+import { createTranslator } from "../lib/locale-format.ts";
 
 const origin = "https://www.flownana.com";
 
@@ -63,4 +64,35 @@ test("all translations retain equivalent interpolation fields", () => {
     const messages = load<Record<string, string>>(`lib/messages/${code}.json`);
     for (const [key, value] of Object.entries(messages)) assert.deepEqual(fields(value), fields(key), `${code}: ${key}`);
   }
+});
+
+test("locale dictionaries load per locale and createTranslator interpolates safely", () => {
+  const load = createSourceLoader({});
+  const { getLocaleDictionary } = load<typeof import("../lib/locale-messages.ts")>("lib/locale-messages.ts");
+  assert.equal(getLocaleDictionary("en"), undefined);
+  for (const code of ["ja", "ko", "zh-TW"] as const) {
+    const dict = getLocaleDictionary(code);
+    assert.ok(dict && typeof dict.Billing === "string");
+  }
+  assert.equal(createTranslator(undefined)("Billing"), "Billing");
+  assert.equal(createTranslator({ Billing: "請求" })("Billing"), "請求");
+  assert.equal(createTranslator({ Hi: "こんにちは {name}" })("Hi", { name: "Leo" }), "こんにちは Leo");
+});
+
+test("next.config.js configures immutable caching for fonts and template covers", async () => {
+  const { default: config } = await import("../next.config.js");
+  assert.ok(config.headers);
+  const rules = await config.headers();
+  const bySource = new Map(rules.map((r) => [r.source, r.headers]));
+  assert.equal(
+    bySource.get("/fonts/:path*")?.find((h) => h.key === "Cache-Control")?.value,
+    "public, max-age=31536000, immutable"
+  );
+  assert.equal(
+    bySource.get("/templates/covers/:path*")?.find((h) => h.key === "Cache-Control")?.value,
+    "public, max-age=31536000, immutable"
+  );
+  assert.ok(
+    bySource.get("/brand/:path*")?.find((h) => h.key === "Cache-Control")?.value.includes("max-age=86400")
+  );
 });

@@ -94,13 +94,15 @@ export function TemplateGallery({ onSelect }: { onSelect?: (id: string) => void 
           <h2 id="templates-heading" className="font-display text-xl font-medium tracking-[-0.02em] text-foreground">{t("Templates")}</h2>
         </div>
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-          {templates.map((template) => (
+          {templates.map((template, index) => (
             <li data-template-id={template.id} key={template.id} className="min-w-0">
               <button type="button" onClick={() => onSelect?.(template.id)} aria-label={t("Use {name} template", { name: t(template.title) })} className="relative block aspect-[4/5] w-full overflow-hidden rounded-ui-lg bg-surface-soft transition-all duration-300 hover:-translate-y-0.5 hover:shadow-soft active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <Image
-                  src={`/templates/covers/${template.id}-v1.png`}
+                  src={`/templates/covers/${template.id}-v2.webp`}
                   alt={t("{name} example", { name: t(template.title) })}
                   fill
+                  unoptimized
+                  priority={index < 4}
                   sizes="(max-width: 639px) 50vw, (max-width: 767px) 33vw, (max-width: 1023px) 25vw, (max-width: 1535px) 17vw, 205px"
                   className="object-cover"
                 />

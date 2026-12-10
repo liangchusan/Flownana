@@ -6,6 +6,7 @@ import { AnalyticsEvents } from "@/components/analytics/analytics-events";
 import { measurementIdForEnvironment } from "@/lib/analytics-policy";
 import { requestLocale } from "@/lib/localized-metadata";
 import { LocaleProvider } from "@/components/layout/locale-provider";
+import { getLocaleDictionary } from "@/lib/locale-messages";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.flownana.com"),
@@ -19,13 +20,14 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const locale = await requestLocale();
+  const initialMessages = getLocaleDictionary(locale);
   return (
     <html lang={locale}>
       <head>
         <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body className="font-sans">
-        <LocaleProvider initialLocale={locale}>
+        <LocaleProvider initialLocale={locale} initialMessages={initialMessages}>
           <Providers>
             <Suspense fallback={null}>
               <AnalyticsEvents measurementAllowed={Boolean(measurementIdForEnvironment(process.env.VERCEL_ENV, process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID))} />

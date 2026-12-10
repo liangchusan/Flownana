@@ -2,7 +2,7 @@
 
 import { measurementHeaders } from "@/lib/analytics";
 import { useTranslation } from "@/components/layout/locale-provider";
-import { translateGenerationMessage } from "@/lib/locale-messages";
+import { translateGenerationMessage } from "@/lib/locale-format";
 
 import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useDropzone } from "react-dropzone";
