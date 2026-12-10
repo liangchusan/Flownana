@@ -4,16 +4,18 @@
 产品及验收以 [PRODUCT](./docs/PRODUCT.md) 为准，UI 以 [DESIGN](./docs/DESIGN.md) 为准；
 目录地图见 [README](./README.md)，历史查阅见 [文档导航](./docs/README.md#历史资料)。
 
-## 台湾与日本每日预算新搜索系列配置（2026-12-10，已启用投放，日预算合计 US\$60/天）
+## 台湾与日本每日预算新搜索系列配置（2026-12-10，已启用投放，日预算合计 US\$80/天）
 
 - **共享否定词与转化目标核验**：
-  - 在 Google Ads（`ocid=8524389270`）创建全局共享否定词表 `FN_Global_Negatives_Core`（`sharedSetId=12385749704`，40 个中/英/日/韩否定词），并挂载至三条新系列。
+  - 在 Google Ads（`ocid=8524389270`）创建全局共享否定词表 `FN_Global_Negatives_Core`（`sharedSetId=12385749704`，40 个中/英/日/韩否定词），并挂载至全部 4 条新系列。
   - 核实账号转化目标：`Flownana (web) purchase`（`7826863367`，GA4 `purchase`）已是唯一主要转化操作；旧的未验证 `订阅`（`7753479250`）已为次要操作且未纳入账号默认目标。
-- **三条每日预算、仅桌面端搜索系列（已于 2026-12-10 10:01 启用投放，状态均显示「符合条件」，账号有效日预算合计 US\$60.00/天）**：
-  - **`FN_TW_Search_ImageToVideo_02`**（ID `24616214861`）：台湾所在地、仅 Google 搜索、每日预算 US\$20/天、Manual CPC（ECPC 关）默认出价 US\$0.90、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/zh-TW/video`、9 个已验证关键词、12 标题 + 4 描述 RSA、3 条符合条件宣传信息（已移除 1 条被误判的 `免下載線上製作`）；另含独立广告组 **`TW_HappyWan_45s`**（ID `203360617632`，Max CPC US\$0.85，6 个 `happywan` 词组/完全匹配词、10 标题 + 4 描述专属 45 秒/原生音轨 RSA、11 个组级开源/API 否定词）。
-  - **`FN_JP_Search_ImageToVideo_02`**（ID `24616246481`）：日本所在地、仅 Google 搜索、每日预算 US\$20/天、Manual CPC（ECPC 关）默认出价 US\$1.10、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/ja/video`、7 个已验证关键词、12 标题 + 4 描述 RSA、4 条符合条件宣传信息；另含独立广告组 **`JP_HappyWan_45s`**（ID `203056768055`，Max CPC US\$1.00，6 个 `happywan` 词组/完全匹配词、10 标题 + 4 描述专属 45 秒/原生音轨 RSA、11 个组级开源/API 否定词）。
-  - **`FN_TWJP_Search_NanoBanana3_01`**（ID `24611596788`）：台湾+日本所在地、仅 Google 搜索、每日预算 US\$20/天、Manual CPC（ECPC 关）默认出价 US\$0.80、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/image`、7 个 `nano banana 3` 词组/完全匹配词、10 标题 + 4 描述 RSA、4 条宣传信息，除 `FN_Global_Negatives_Core`（40 词）外额外添加 15 个官方/API/开发类系列否定词（`google`/`gemini`/`ai studio`/`vertex`/`api`/`官方`/`公式`等）。
-- **服务端归因白名单同步**：`lib/signup-campaign.ts` 的 `SEARCH_CAMPAIGNS` 已新增 `24616214861`、`24616246481` 与 `24611596788`，保障三条新系列点击注册后正常写入 `SignupCampaign`。
+- **URL 模型预选支持**：`resolveInitialModelParameters`（[lib/generation-pricing.ts](./lib/generation-pricing.ts) / [media-workspace-page.tsx](./app/_components/media-workspace-page.tsx) / [media-creation-workspace.tsx](./components/blocks/media-creation-workspace.tsx)）支持 `?model=happywan` 等白名单参数，在保留全部归因参数与 `sessionStorage` 草稿恢复的前提下让广告直达预选模型。
+- **四条本地化、每日预算、仅桌面端搜索系列（均显示「符合条件」，账号有效日预算合计 US\$80.00/天）**：
+  - **`FN_TW_Search_ImageToVideo_02`**（ID `24616214861`）：台湾所在地、仅 Google 搜索、每日预算 US\$20/天、Manual CPC（ECPC 关）默认出价 US\$0.90、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/zh-TW/video`、9 个已验证关键词、12 标题 + 4 描述 RSA、3 条符合条件宣传信息（已移除 1 条被误判的 `免下載線上製作`）；另含独立广告组 **`TW_HappyWan_45s`**（ID `203360617632`，Max CPC US\$0.85，落地页 `/zh-TW/video?model=happywan`，6 个 `happywan` 词组/完全匹配词、10 标题 + 4 描述专属 45 秒/原生音轨 RSA、11 个组级开源/API 否定词）。
+  - **`FN_JP_Search_ImageToVideo_02`**（ID `24616246481`）：日本所在地、仅 Google 搜索、每日预算 US\$20/天、Manual CPC（ECPC 关）默认出价 US\$1.10、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/ja/video`、7 个已验证关键词、12 标题 + 4 描述 RSA、4 条符合条件宣传信息；另含独立广告组 **`JP_HappyWan_45s`**（ID `203056768055`，Max CPC US\$1.00，落地页 `/ja/video?model=happywan`，6 个 `happywan` 词组/完全匹配词、10 标题 + 4 描述专属 45 秒/原生音轨 RSA、11 个组级开源/API 否定词）。
+  - **`FN_TW_Search_NanoBanana3_01`**（ID `24611596788`，原 `FN_TWJP_Search_NanoBanana3_01` 拆分改名）：仅台湾所在地、仅 Google 搜索、每日预算 US\$20/天、Manual CPC（ECPC 关）默认出价 US\$0.80、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/zh-TW/image`、13 个关键词（含 `banana3` 词）、10 标题 + 4 描述繁体中文 RSA、4 条繁体中文宣传信息，挂载 `FN_Global_Negatives_Core`（40 词）及 21 个系列级否定词（含防水果/非 AI 词）。
+  - **`FN_JP_Search_NanoBanana3_01`**（ID `24623550898`）：仅日本所在地、仅 Google 搜索、每日预算 US\$20/天、Manual CPC（ECPC 关）默认出价 US\$0.90、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/ja/image`、12 个关键词（含 `banana3` 与 `ナノバナナ 3`）、10 标题 + 4 描述日文 RSA、4 条日文宣传信息，挂载 `FN_Global_Negatives_Core`（40 词）及 20 个系列级否定词。
+- **服务端归因白名单同步**：`lib/signup-campaign.ts` 的 `SEARCH_CAMPAIGNS` 已同步 `24616214861`、`24616246481`、`24611596788` 与 `24623550898`，保障四条新系列点击注册后正常写入 `SignupCampaign`。
 
 ## 模型升级：Nano Banana 3、Kling Image 4.0、HappyWan、Seedance 2.5 Flash、Gemini Omni 1.2 Flash、Kling 4.0 Flash（2026-12-10，已上线）
 
@@ -320,7 +322,7 @@
   生产结算尚有外部验收缺口；MP4 时长与实际计费差异待真实证据。
 - 支付、Blob、数据库不构成单一事务；旧孤儿 Blob、丢失的扣费快照与历史来源不能自动重建。
   上游已受理但响应丢失时仍可能产生成本。
-- 2026-11-29 用户删除 Supabase 测试项目 `flownana-test`（`heaahlpqqfehojzvozhr`）。
+- 2026-11-29 用户删除旧固定测试站的 Supabase 项目。
   已回查组织项目列表，仅剩健康的正式库 `kbpmirqktzxlpkfeuhtn`，只读连接检查通过。
   同日按用户授权移除旧 Vercel 别名、对应 Preview 部署及 11 项旧站 Preview 专用变量，
   回读确认其余环境变量条目和正式域名的部署映射一致，旧域名返回 404，正式站匿名冒烟通过。
@@ -328,8 +330,12 @@
   重新打开客户端已核实保存结果。Google 授权端点持续接受两个正式域名和 localhost 的回调，
   旧地址在保存后的短时复测中出现接受与拒绝两种结果，待全球传播收敛。
   本地测试使用隔离临时库，缺少 `FLOWNANA_TEST_DATABASE_URL` 时专项跳过，不用正式库替代。
-- 2026-12-06 用户将 GA4 测试媒体资源 `Flownana Test`（`557281646`）移入回收站，
+- 2026-12-06 用户将独立 GA4 测试媒体资源移入回收站，
   截图显示该条目已划除。Vercel Production 回读确认 GA4 已启用，仍使用正式媒体资源
   `Flownana`（`208428049`）的网站衡量 ID `G-2PTWF8DJE2`。本次未验收真实事件收件。
+- 2026-12-10 移除旧测试站的 GA 衡量 ID、测试 GA 调试分支、Preview 测试支付入口、
+  对应变量模板和测试站手册。GA4 仅在正式环境使用正式衡量 ID，浏览器校验两个正式域名；
+  Stripe 账单仅走正式环境的 Live 路径。现有正式事件、结账开关和历史账单约束保持一致。
+  自动化测试使用本地隔离数据库和模拟传输验证正式规则。此次源码清理未发布。
 - 真实凭据只存获批准的 .env* / 平台变量，不写入代码或文档；早期 Git 旧凭据已轮换/撤销。
   GitHub 同步已恢复；临时日志和本机忽略目录不能作为远端备份。
