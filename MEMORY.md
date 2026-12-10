@@ -4,12 +4,12 @@
 产品及验收以 [PRODUCT](./docs/PRODUCT.md) 为准，UI 以 [DESIGN](./docs/DESIGN.md) 为准；
 目录地图见 [README](./README.md)，历史查阅见 [文档导航](./docs/README.md#历史资料)。
 
-## 台湾与日本每日预算新搜索系列配置（2026-12-10，已暂停待用户开启）
+## 台湾与日本每日预算新搜索系列配置（2026-12-10，已启用投放，日预算合计 US\$60/天）
 
 - **共享否定词与转化目标核验**：
-  - 在 Google Ads（`ocid=8524389270`）创建全局共享否定词表 `FN_Global_Negatives_Core`（`sharedSetId=12385749704`，40 个中/英/日/韩否定词），并挂载至两条新系列。
+  - 在 Google Ads（`ocid=8524389270`）创建全局共享否定词表 `FN_Global_Negatives_Core`（`sharedSetId=12385749704`，40 个中/英/日/韩否定词），并挂载至三条新系列。
   - 核实账号转化目标：`Flownana (web) purchase`（`7826863367`，GA4 `purchase`）已是唯一主要转化操作；旧的未验证 `订阅`（`7753479250`）已为次要操作且未纳入账号默认目标。
-- **新建两条每日预算、仅桌面端搜索系列（均已暂停，花费 US\$0.00）**：
+- **三条每日预算、仅桌面端搜索系列（已于 2026-12-10 10:01 启用投放，状态均显示「符合条件」，账号有效日预算合计 US\$60.00/天）**：
   - **`FN_TW_Search_ImageToVideo_02`**（ID `24616214861`）：台湾所在地、仅 Google 搜索、每日预算 US\$20/天、Manual CPC（ECPC 关）默认出价 US\$0.90、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/zh-TW/video`、9 个已验证关键词、12 标题 + 4 描述 RSA、3 条符合条件宣传信息（已移除 1 条被误判的 `免下載線上製作`）；另含独立广告组 **`TW_HappyWan_45s`**（ID `203360617632`，Max CPC US\$0.85，6 个 `happywan` 词组/完全匹配词、10 标题 + 4 描述专属 45 秒/原生音轨 RSA、11 个组级开源/API 否定词）。
   - **`FN_JP_Search_ImageToVideo_02`**（ID `24616246481`）：日本所在地、仅 Google 搜索、每日预算 US\$20/天、Manual CPC（ECPC 关）默认出价 US\$1.10、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/ja/video`、7 个已验证关键词、12 标题 + 4 描述 RSA、4 条符合条件宣传信息；另含独立广告组 **`JP_HappyWan_45s`**（ID `203056768055`，Max CPC US\$1.00，6 个 `happywan` 词组/完全匹配词、10 标题 + 4 描述专属 45 秒/原生音轨 RSA、11 个组级开源/API 否定词）。
   - **`FN_TWJP_Search_NanoBanana3_01`**（ID `24611596788`）：台湾+日本所在地、仅 Google 搜索、每日预算 US\$20/天、Manual CPC（ECPC 关）默认出价 US\$0.80、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/image`、7 个 `nano banana 3` 词组/完全匹配词、10 标题 + 4 描述 RSA、4 条宣传信息，除 `FN_Global_Negatives_Core`（40 词）外额外添加 15 个官方/API/开发类系列否定词（`google`/`gemini`/`ai studio`/`vertex`/`api`/`官方`/`公式`等）。
