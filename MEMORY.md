@@ -12,7 +12,8 @@
 - **新建两条每日预算、仅桌面端搜索系列（均已暂停，花费 US\$0.00）**：
   - **`FN_TW_Search_ImageToVideo_02`**（ID `24616214861`）：台湾所在地、仅 Google 搜索、每日预算 US\$20/天、Manual CPC（ECPC 关）默认出价 US\$0.90、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/zh-TW/video`、9 个已验证关键词、12 标题 + 4 描述 RSA、3 条符合条件宣传信息（已移除 1 条被误判的 `免下載線上製作`）。
   - **`FN_JP_Search_ImageToVideo_02`**（ID `24616246481`）：日本所在地、仅 Google 搜索、每日预算 US\$20/天、Manual CPC（ECPC 关）默认出价 US\$1.10、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/ja/video`、7 个已验证关键词、12 标题 + 4 描述 RSA、4 条符合条件宣传信息。
-- **服务端归因白名单同步**：`lib/signup-campaign.ts` 的 `SEARCH_CAMPAIGNS` 已新增 `24616214861` 与 `24616246481`，保障新系列点击注册后正常写入 `SignupCampaign`。
+  - **`FN_TWJP_Search_NanoBanana3_01`**（ID `24611596788`）：台湾+日本所在地、仅 Google 搜索、每日预算 US\$20/天、Manual CPC（ECPC 关）默认出价 US\$0.80、手机 `-100%` / 平板 `-100%`、AI Max 与自动素材全关、最终网址后缀 `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`、落地页 `/image`、7 个 `nano banana 3` 词组/完全匹配词、10 标题 + 4 描述 RSA、4 条宣传信息，除 `FN_Global_Negatives_Core`（40 词）外额外添加 15 个官方/API/开发类系列否定词（`google`/`gemini`/`ai studio`/`vertex`/`api`/`官方`/`公式`等）。
+- **服务端归因白名单同步**：`lib/signup-campaign.ts` 的 `SEARCH_CAMPAIGNS` 已新增 `24616214861`、`24616246481` 与 `24611596788`，保障三条新系列点击注册后正常写入 `SignupCampaign`。
 
 ## 模型升级：Nano Banana 3、Kling Image 4.0、HappyWan、Seedance 2.5 Flash、Gemini Omni 1.2 Flash、Kling 4.0 Flash（2026-12-10，已上线）
 
