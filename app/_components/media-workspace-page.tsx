@@ -31,6 +31,7 @@ export async function MediaWorkspacePage({
   const historyLoadedAt = Date.now();
   const params = searchParams ? await searchParams : {};
   const prompt = typeof params.prompt === "string" ? params.prompt : undefined;
+  const model = typeof params.model === "string" ? params.model : undefined;
 
   return (
     <SessionBoundary session={session}>
@@ -42,6 +43,7 @@ export async function MediaWorkspacePage({
           initialHistoryLoadedAt={historyLoadedAt}
           initialAccountScope={getAccountScope(session?.user)}
           initialPrompt={prompt}
+          initialModel={model}
           initialAgentMode={initialAgentMode}
         />
       </Suspense>

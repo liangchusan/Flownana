@@ -33,7 +33,7 @@ import {
   getVideoInputCapabilities,
   type GenerationInputCapabilities,
 } from "@/lib/generation-input-capabilities";
-import { DEFAULT_IMAGE_MODEL_ID } from "@/lib/generation-pricing";
+import { DEFAULT_IMAGE_MODEL_ID, resolveInitialModelParameters, type ImageModelOptionId } from "@/lib/generation-pricing";
 import { COMPOSER_TYPE_STORAGE_KEY } from "@/lib/composer-preference";
 import { useSession } from "next-auth/react";
 import { accountRequestHeaders, getAccountScope } from "@/lib/account-scope";
@@ -79,6 +79,7 @@ type WorkspaceProps = {
   initialAccountScope?: string | null;
   initialHistoryLoadedAt?: number;
   initialPrompt?: string;
+  initialModel?: string;
   initialAgentMode?: boolean;
 };
 
@@ -93,6 +94,7 @@ function ScopedMediaCreationWorkspace({
   initialView = "create",
   initialCreations = [],
   initialPrompt,
+  initialModel,
   initialAgentMode = false,
   initialHistoryLoadedAt,
   accountScope,
@@ -110,22 +112,41 @@ function ScopedMediaCreationWorkspace({
   const [composerType, setComposerType] = useState<ActiveComposerType>(initialType);
   const [creations, setCreations] = useState<CreationHistoryItem[]>(initialCreations);
   const historySeedTime = useRef(initialHistoryLoadedAt);
+  const initialModelParams =
+    initialType === "image" || initialType === "video"
+      ? resolveInitialModelParameters(initialType, initialModel)
+      : undefined;
   const [draft, setDraft] = useState<DraftSeed>({
     prompt: initialPrompt || "",
     attachments: [],
-    parametersByType: {},
+    parametersByType: initialModelParams ? { [initialType]: initialModelParams } : {},
     revision: 0,
   });
   const [draftLoaded, setDraftLoaded] = useState(false);
   useEffect(() => {
-    try { const saved = sessionStorage.getItem(`ordinary-draft:${accountScope ?? "anonymous"}`); if (saved) { const value = JSON.parse(saved); if (typeof value.prompt === "string" && Array.isArray(value.attachments)) setDraft({ ...value, revision: (value.revision ?? 0) + 1 }); } } catch { /* Optional draft recovery. */ }
+    try {
+      const saved = sessionStorage.getItem(`ordinary-draft:${accountScope ?? "anonymous"}`);
+      if (saved) {
+        const value = JSON.parse(saved);
+        if (typeof value.prompt === "string" && Array.isArray(value.attachments)) {
+          const restoredParams = value.parametersByType && typeof value.parametersByType === "object" ? value.parametersByType : {};
+          setDraft({
+            ...value,
+            parametersByType: initialModelParams
+              ? { ...restoredParams, [initialType]: initialModelParams }
+              : restoredParams,
+            revision: (value.revision ?? 0) + 1,
+          });
+        }
+      }
+    } catch { /* Optional draft recovery. */ }
     setDraftLoaded(true);
   }, [accountScope]);
   useEffect(() => { if (draftLoaded) try { sessionStorage.setItem(`ordinary-draft:${accountScope ?? "anonymous"}`, JSON.stringify(draft)); } catch { /* Live draft remains available. */ } }, [draft, draftLoaded, accountScope]);
   const [inputCapabilities, setInputCapabilities] = useState<GenerationInputCapabilities>(
     initialType === "image"
-      ? getImageInputCapabilities(DEFAULT_IMAGE_MODEL_ID)
-      : getVideoInputCapabilities("Seedance 2.5 Flash")
+      ? getImageInputCapabilities((initialModelParams?.model as ImageModelOptionId) || DEFAULT_IMAGE_MODEL_ID)
+      : getVideoInputCapabilities(initialModelParams?.model || "Seedance 2.5 Flash")
   );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);

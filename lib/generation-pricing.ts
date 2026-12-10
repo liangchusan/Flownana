@@ -616,3 +616,39 @@ export function getVideoGenerationCredits(option: VideoModelOption, inputs: Arra
   }
   return undefined;
 }
+
+function normalizeModelQueryToken(value: string): string {
+  return value.trim().toLowerCase().replace(/[\s_-]+/g, "");
+}
+
+/** Resolve an allowlisted `?model=` query parameter into initial composer parameters. */
+export function resolveInitialModelParameters(
+  type: "image" | "video",
+  rawModel?: string
+): { model: string; resolution?: string; duration?: number } | undefined {
+  if (typeof rawModel !== "string") return undefined;
+  const token = normalizeModelQueryToken(rawModel);
+  if (!token) return undefined;
+
+  if (type === "image") {
+    const matched = IMAGE_MODEL_OPTIONS.find(
+      (option) =>
+        normalizeModelQueryToken(option.id) === token ||
+        normalizeModelQueryToken(option.label) === token
+    );
+    return matched ? { model: matched.id } : undefined;
+  }
+
+  const matched = VIDEO_MODEL_OPTIONS.find(
+    (option) =>
+      normalizeModelQueryToken(getVideoModelName(option)) === token ||
+      normalizeModelQueryToken(option.family) === token ||
+      normalizeModelQueryToken(option.id) === token
+  );
+  if (!matched) return undefined;
+  return {
+    model: getVideoModelName(matched),
+    resolution: formatVideoResolution(matched.resolution),
+    duration: matched.duration,
+  };
+}
