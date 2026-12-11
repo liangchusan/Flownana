@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { permitsAnalyticsContext } from "./analytics-collection-policy";
 import { analyticsRetryDelay } from "./analytics-recovery-policy";
 import { adsConsentKey, consentEmailProof, enhancedConversionsEnabled, hashConversionEmail, purchaseAdsEvidence, readAdsConsent } from "./enhanced-conversions";
-import { ANALYTICS_SESSION_HEADER, ANALYTICS_COOKIE, CONTEXT_MAX_AGE_MS, measurementIdForEnvironment, TEST_GA_ID, validContext, type AnalyticsContext } from "./analytics-policy";
+import { ANALYTICS_SESSION_HEADER, ANALYTICS_COOKIE, CONTEXT_MAX_AGE_MS, measurementIdForEnvironment, validContext, type AnalyticsContext } from "./analytics-policy";
 export { ANALYTICS_COOKIE };
 export function serverMeasurementId() {
   return process.env.NEXT_PUBLIC_GA_ENABLED === "true" ? measurementIdForEnvironment(process.env.VERCEL_ENV, process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID) : null;
@@ -155,8 +155,7 @@ export async function flushAnalyticsReports(limit = 20, fetcher: typeof fetch = 
         }
         const payload = { client_id: context.clientId, timestamp_micros: currentReport.occurredAt.getTime() * 1000,
           consent: { ad_user_data: "GRANTED", ad_personalization: "GRANTED" }, events: [{ name: currentReport.name,
-            params: { ...(currentReport.params as Prisma.JsonObject), session_id: String(context.sessionId), engagement_time_msec: 100,
-              ...(id === TEST_GA_ID ? { debug_mode: true } : {}) } }] };
+            params: { ...(currentReport.params as Prisma.JsonObject), session_id: String(context.sessionId), engagement_time_msec: 100 } }] };
         let emailHash: string | null = null;
         if (enhance) {
           try {
