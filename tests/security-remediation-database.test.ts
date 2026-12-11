@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { isolatedTestDatabase } from "./helpers/test-database.ts";
 import { createSourceLoader } from "./helpers/load-source.ts";
 import { getAccountScope, ACCOUNT_SCOPE_HEADER } from "../lib/account-scope.ts";
-import { TEST_GA_ID } from "../lib/analytics-policy.ts";
+import { PRODUCTION_GA_ID } from "../lib/analytics-policy.ts";
 
 const databaseUrl = process.env.FLOWNANA_TEST_DATABASE_URL;
 test("security repairs: actual PostgreSQL ownership, concurrency, parser leases and RLS", { skip: !databaseUrl }, async t => {
@@ -18,33 +18,35 @@ test("security repairs: actual PostgreSQL ownership, concurrency, parser leases 
   }
   const json = (body: unknown, init?: ResponseInit) => {
     const r = Response.json(body, init) as any;
-    r.cookies = { set: (key: string, value: string) => r.headers.set("set-cookie", `${key}=${value}; Path=/; HttpOnly`), delete: () => r.headers.set("set-cookie", "flownana_analytics=; Max-Age=0") };
+    r.cookies = { set: (key: string, value: string) => r.headers.append("set-cookie", `${key}=${value}; Path=/; HttpOnly`),
+      delete: (key: string) => r.headers.append("set-cookie", `${key}=; Max-Age=0`) };
     return r;
   };
   const boundary = { "@/lib/prisma": { prisma: db }, "@/lib/auth-options": { authOptions: {} }, "next/server": { NextResponse: { json }, after() {} } };
 
   await t.test("same claimed GA ID gives no cross-browser withdrawal authority, including after logout", async () => {
-    Object.assign(process.env, { VERCEL_ENV: "preview", NEXT_PUBLIC_GA_ENABLED: "true", NEXT_PUBLIC_GA_MEASUREMENT_ID: TEST_GA_ID, NEXTAUTH_SECRET: "isolated_security_context_fixture" });
+    Object.assign(process.env, { VERCEL_ENV: "production", NEXT_PUBLIC_GA_ENABLED: "true", NEXT_PUBLIC_GA_MEASUREMENT_ID: PRODUCTION_GA_ID, NEXTAUTH_SECRET: "isolated_security_context_fixture" });
     const a = await user(), b = await user(); let session: any = { user: a };
     const load = createSourceLoader({ ...boundary, "next-auth": { getServerSession: async () => session } });
     const api = load<any>("app/api/analytics/context/route.ts"), reports = load<any>("lib/analytics-server.ts");
-    const post = (cookie?: string) => api.POST(new Request("http://localhost/api/analytics/context", { method: "POST", headers: { origin: "http://localhost", [ACCOUNT_SCOPE_HEADER]: getAccountScope(session.user)!, ...(cookie ? { cookie } : {}) },
-      body: JSON.stringify({ clientId: "111.222", sessionId: 12345, measurementId: TEST_GA_ID, capturedAt: Date.now(), withdrawalToken: "a".repeat(64) }) }));
-    const cookieA = (await post()).headers.get("set-cookie")!.split(";")[0];
+    const post = (cookie?: string) => api.POST(new Request("https://www.flownana.com/api/analytics/context", { method: "POST", headers: { origin: "https://www.flownana.com", [ACCOUNT_SCOPE_HEADER]: getAccountScope(session.user)!, ...(cookie ? { cookie } : {}) },
+      body: JSON.stringify({ clientId: "111.222", sessionId: 12345, measurementId: PRODUCTION_GA_ID, capturedAt: Date.now(), withdrawalToken: "a".repeat(64) }) }));
+    const analyticsCookie = (response: Response) => response.headers.getSetCookie().find(value => value.startsWith(`${reports.ANALYTICS_COOKIE}=`))!.split(";")[0];
+    const cookieA = analyticsCookie(await post());
     const contextA = reports.contextFromRequest(new Request("http://localhost", { headers: { cookie: cookieA } }));
     assert.notEqual(contextA.withdrawalToken, "a".repeat(64));
-    const refreshed = (await post(cookieA)).headers.get("set-cookie")!.split(";")[0];
+    const refreshed = analyticsCookie(await post(cookieA));
     assert.equal(reports.contextFromRequest(new Request("http://localhost", { headers: { cookie: refreshed } })).withdrawalToken, contextA.withdrawalToken);
     session = { user: b };
-    const cookieB = (await post()).headers.get("set-cookie")!.split(";")[0];
+    const cookieB = analyticsCookie(await post());
     const contextB = reports.contextFromRequest(new Request("http://localhost", { headers: { cookie: cookieB } }));
     assert.notEqual(contextA.withdrawalToken, contextB.withdrawalToken);
     for (const [u, context] of [[a, contextA], [b, contextB]] as const) {
       await db.$transaction(tx => reports.queueAnalyticsReport(tx, { userId: u.id, key: u.id, name: "generation_completed", context, params: {} }));
     }
-    await db.analyticsReport.create({ data: { id: `sent:${a.id}`, userId: a.id, environment: "test", name: "purchase", params: {}, context: contextA, status: "transmitted", occurredAt: new Date(), nextAttemptAt: new Date() } });
+    await db.analyticsReport.create({ data: { id: `sent:${a.id}`, userId: a.id, environment: "production", name: "purchase", params: {}, context: contextA, status: "transmitted", occurredAt: new Date(), nextAttemptAt: new Date() } });
     session = null;
-    const withdraw = (cookie: string) => api.DELETE(new Request("http://localhost/api/analytics/context", { method: "DELETE", headers: { origin: "http://localhost", cookie } }));
+    const withdraw = (cookie: string) => api.DELETE(new Request("https://www.flownana.com/api/analytics/context", { method: "DELETE", headers: { origin: "https://www.flownana.com", cookie } }));
     assert.equal((await withdraw(cookieB)).status, 200);
     assert.deepEqual((await db.analyticsContext.findMany({ where: { userId: a.id }, select: { id: true }, orderBy: { id: "asc" } })).map(r => r.id),
       [reports.contextKey(a.id), reports.contextKey(a.id, `browser:${contextA.withdrawalToken}`)]);

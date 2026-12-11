@@ -3,14 +3,14 @@ import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { isolatedTestDatabase } from "./helpers/test-database.ts";
 import { createSourceLoader } from "./helpers/load-source.ts";
-import { PRODUCTION_GA_ID, TEST_GA_ID } from "../lib/analytics-policy.ts";
+import { PRODUCTION_GA_ID } from "../lib/analytics-policy.ts";
 import { ACCOUNT_SCOPE_HEADER, getAccountScope } from "../lib/account-scope.ts";
 
 const testUrl = process.env.FLOWNANA_TEST_DATABASE_URL;
 test("verified analytics facts, concurrency and recovery on isolated PostgreSQL", { skip: !testUrl }, async t => {
   const db = isolatedTestDatabase(testUrl!);
-  Object.assign(process.env, { NEXT_PUBLIC_GA_ENABLED: "true", NEXT_PUBLIC_GA_MEASUREMENT_ID: TEST_GA_ID,
-    VERCEL_ENV: "preview", NEXTAUTH_SECRET: "analytics_local_fixture_only", GA_API_SECRET: "local_transport_fixture_only",
+  Object.assign(process.env, { NEXT_PUBLIC_GA_ENABLED: "true", NEXT_PUBLIC_GA_MEASUREMENT_ID: PRODUCTION_GA_ID,
+    VERCEL_ENV: "production", NEXTAUTH_SECRET: "analytics_local_fixture_only", GA_API_SECRET: "local_transport_fixture_only",
     STRIPE_PRICE_STARTER_MONTHLY: "price_1UM5q4RohkvhKuAJ8Ie0xeqr" });
   const fixtures: string[] = [];
   t.after(async () => { await db.user.deleteMany({ where: { id: { in: fixtures } } }); await db.$disconnect(); });
@@ -18,7 +18,7 @@ test("verified analytics facts, concurrency and recovery on isolated PostgreSQL"
   const load = createSourceLoader({ "@/lib/prisma": { prisma: db }, "next/server": { after: (work: () => Promise<void>) => deferred.push(work) } });
   const reports = load<typeof import("../lib/analytics-server")>("lib/analytics-server.ts");
   const users = load<typeof import("../lib/user-sync")>("lib/user-sync.ts");
-  const context = { clientId: "12345.98765", sessionId: 1791160000, capturedAt: Date.now(), measurementId: TEST_GA_ID };
+  const context = { clientId: "12345.98765", sessionId: 1791160000, capturedAt: Date.now(), measurementId: PRODUCTION_GA_ID };
   async function account() {
     const id = `ga_test_${randomUUID()}`; fixtures.push(id);
     return db.user.create({ data: { id, email: `${id}@example.test`, stripeCustomerId: `cus_${id}` } });
@@ -28,7 +28,7 @@ test("verified analytics facts, concurrency and recovery on isolated PostgreSQL"
     assert.deepEqual(reports.readAnalyticsContext(cookie), context);
     assert.equal(reports.readAnalyticsContext(cookie + "invalid"), null);
     assert.equal(reports.readAnalyticsContext(reports.signAnalyticsContext({ ...context, capturedAt: Date.now() - 73 * 3600000 })), null);
-    assert.equal(reports.readAnalyticsContext(reports.signAnalyticsContext({ ...context, measurementId: "G-2PTWF8DJE2" })), null);
+    assert.equal(reports.readAnalyticsContext(reports.signAnalyticsContext({ ...context, measurementId: "G-FIXTURE000" })), null);
   });
   await t.test("genuine registration creates exactly one fact; old login, recent account and concurrent retries do not add facts", async () => {
     const id = `ga_test_${randomUUID()}`; fixtures.push(id);
@@ -54,27 +54,28 @@ test("verified analytics facts, concurrency and recovery on isolated PostgreSQL"
     let session: any = { user: { id: user.id, accountCreatedAt: user.createdAt.toISOString() } };
     const jsonResponse = (body: unknown, init?: ResponseInit) => {
       const response = Response.json(body, init) as any;
-      response.cookies = { set: (name: string, value: string) => response.headers.set("set-cookie", `${name}=${value}; HttpOnly; SameSite=Lax; Path=/`),
-        delete: (name: string) => response.headers.set("set-cookie", `${name}=; Max-Age=0; Path=/`) };
+      response.cookies = { set: (name: string, value: string) => response.headers.append("set-cookie", `${name}=${value}; HttpOnly; SameSite=Lax; Path=/`),
+        delete: (name: string) => response.headers.append("set-cookie", `${name}=; Max-Age=0; Path=/`) };
       return response;
     };
     const api = createSourceLoader({ "@/lib/prisma": { prisma: db }, "@/lib/auth-options": { authOptions: {} },
       "next-auth": { getServerSession: async () => session }, "next/server": { NextResponse: { json: jsonResponse } },
     })<typeof import("../app/api/analytics/context/route")>("app/api/analytics/context/route.ts");
     const fresh = { ...context, clientId: "999.888", capturedAt: Date.now() };
-    const post = (body: unknown, headers: Record<string, string> = {}) => api.POST(new Request("http://localhost/api/analytics/context", {
-      method: "POST", headers: { origin: "http://localhost", "Content-Type": "application/json", ...headers }, body: JSON.stringify(body),
+    const post = (body: unknown, headers: Record<string, string> = {}) => api.POST(new Request("https://www.flownana.com/api/analytics/context", {
+      method: "POST", headers: { origin: "https://www.flownana.com", "Content-Type": "application/json", ...headers }, body: JSON.stringify(body),
     }));
     assert.equal((await post(fresh, { origin: "https://other.test" })).status, 403);
-    assert.equal((await post({ ...fresh, measurementId: "G-2PTWF8DJE2" })).status, 400);
+    assert.equal((await post({ ...fresh, measurementId: "G-FIXTURE000" })).status, 400);
     assert.equal((await post(fresh, { [ACCOUNT_SCOPE_HEADER]: "stale-account" })).status, 409);
     const regional = await post({ ...fresh, collectionBasis: "regional_default" }, { "x-vercel-ip-country": "DE", [ACCOUNT_SCOPE_HEADER]: getAccountScope(session.user)! });
     assert.equal(regional.status, 200);
-    const regionalCookie = regional.headers.get("set-cookie")!.split(";")[0];
+    const analyticsCookie = (result: Response) => result.headers.getSetCookie().find(value => value.startsWith(`${reports.ANALYTICS_COOKIE}=`))!.split(";")[0];
+    const regionalCookie = analyticsCookie(regional);
     assert.ok(reports.contextFromRequest(new Request("http://localhost", { headers: { cookie: regionalCookie, "x-vercel-ip-country": "DE" } })));
     const response = await post({ ...fresh, capturedAt: Date.now() + 60_000 }, { cookie: regionalCookie, [ACCOUNT_SCOPE_HEADER]: getAccountScope(session.user)! });
     assert.equal(response.status, 200); assert.match(response.headers.get("set-cookie")!, /HttpOnly/);
-    const cookie = response.headers.get("set-cookie")!.split(";")[0];
+    const cookie = analyticsCookie(response);
     const savedContext = reports.contextFromRequest(new Request("http://localhost", { headers: { cookie } }))!;
     assert.equal(savedContext.clientId, fresh.clientId); assert.ok(savedContext.capturedAt >= fresh.capturedAt && savedContext.capturedAt <= Date.now());
     await db.$transaction(async tx => {
@@ -83,12 +84,12 @@ test("verified analytics facts, concurrency and recovery on isolated PostgreSQL"
       await reports.queueAnalyticsReport(tx, { userId: user.id, key: `withdrawal:${user.id}`, name: "purchase", params: {}, context: savedContext });
     });
     session = null;
-    const withdrawn = await api.DELETE(new Request("http://localhost/api/analytics/context", { method: "DELETE", headers: { origin: "http://localhost", cookie } }));
+    const withdrawn = await api.DELETE(new Request("https://www.flownana.com/api/analytics/context", { method: "DELETE", headers: { origin: "https://www.flownana.com", cookie } }));
     assert.equal(withdrawn.status, 200); assert.match(withdrawn.headers.get("set-cookie")!, /Max-Age=0/);
     assert.equal(await db.analyticsContext.count({ where: { userId: user.id } }), 0);
     const row = await db.analyticsReport.findFirstOrThrow({ where: { userId: user.id } });
     assert.equal(row.status, "revoked"); assert.equal(row.context, null);
-    assert.equal((await api.DELETE(new Request("http://localhost/api/analytics/context", { method: "DELETE", headers: { origin: "https://other.test" } }))).status, 403);
+    assert.equal((await api.DELETE(new Request("https://www.flownana.com/api/analytics/context", { method: "DELETE", headers: { origin: "https://other.test" } }))).status, 403);
   });
   await t.test("concurrent report insertion deduplicates across browsers/processes and environment is preserved", async () => {
     const user = await account();
@@ -96,7 +97,7 @@ test("verified analytics facts, concurrency and recovery on isolated PostgreSQL"
       userId: user.id, key: user.id, name: "generation_completed", params: { media_type: "image" }, context,
     }))));
     const rows = await db.analyticsReport.findMany({ where: { userId: user.id } });
-    assert.equal(rows.length, 1); assert.equal(rows[0].environment, "test");
+    assert.equal(rows.length, 1); assert.equal(rows[0].environment, "production");
   });
   await t.test("actions use only the initiating device, and withdrawal prevents a late task or checkout attaching its session", async () => {
     const user = await account();
@@ -158,7 +159,7 @@ test("verified analytics facts, concurrency and recovery on isolated PostgreSQL"
     }
     for (const type of ["image", "video"] as const) {
       await db.$transaction(tx => reports.saveAnalyticsContext(tx, user, { ...context, clientId: "777.999" }));
-      await settle([await lifecycle.reserveGeneration({ account: scoped, analyticsContext: actionContext, type, prompt: "PRIVATE", modelOptionId: type === "video" ? "geminiomni11_720_4" : "fixture", creditsCost: 2, parameters: {}, inputs: [] })]);
+      await settle([await lifecycle.reserveGeneration({ account: scoped, analyticsContext: actionContext, type, prompt: "PRIVATE", modelOptionId: type === "video" ? "geminiomni12_720_4" : "fixture", creditsCost: 2, parameters: {}, inputs: [] })]);
     }
     await db.$transaction(tx => reports.saveAnalyticsContext(tx, user, { ...context, clientId: "777.999" }));
     const templates = source<typeof import("../lib/image-templates/service")>("lib/image-templates/service.ts");
@@ -178,12 +179,12 @@ test("verified analytics facts, concurrency and recovery on isolated PostgreSQL"
   });
   await t.test("remote invoice reread, paid cash, discount/tax and webhook/return share one Invoice ID", async () => {
     const user = await account();
-    const sub = { id: `sub_${user.id}`, customer: user.stripeCustomerId, livemode: false, created: Math.floor(Date.now()/1000), metadata: { userId: user.id, accountCreatedAt: user.createdAt.toISOString() } };
-    const invoice = { id: `in_${user.id}`, subscription: sub.id, customer: user.stripeCustomerId, paid: true, status: "paid", livemode: false,
+    const sub = { id: `sub_${user.id}`, customer: user.stripeCustomerId, livemode: true, created: Math.floor(Date.now()/1000), metadata: { userId: user.id, accountCreatedAt: user.createdAt.toISOString() } };
+    const invoice = { id: `in_${user.id}`, subscription: sub.id, customer: user.stripeCustomerId, paid: true, status: "paid", livemode: true,
       payment_intent: `pi_${user.id}`, amount_paid: 1400, total: 1400, total_excluding_tax: 1200, currency: "usd", billing_reason: "subscription_cycle",
       created: Math.floor(Date.now()/1000), status_transitions: { paid_at: Math.floor(Date.now()/1000) },
       lines: { has_more: false, data: [{ amount: 1600, quantity: 1, price: { id: "price_1UM5q4RohkvhKuAJ8Ie0xeqr" } }] } };
-    const intent = { id: invoice.payment_intent, customer: user.stripeCustomerId, status: "succeeded", amount_received: 1400, currency: "usd", livemode: false };
+    const intent = { id: invoice.payment_intent, customer: user.stripeCustomerId, status: "succeeded", amount_received: 1400, currency: "usd", livemode: true };
     let remoteReads = 0;
     const stripe = { invoices: { retrieve: async () => { remoteReads++; return invoice; } }, subscriptions: { retrieve: async () => sub }, paymentIntents: { retrieve: async () => intent } };
     const purchase = createSourceLoader({ "@/lib/prisma": { prisma: db }, "@/lib/stripe": { getStripe: () => stripe } })<typeof import("../lib/analytics-purchase")>("lib/analytics-purchase.ts");
@@ -217,7 +218,7 @@ test("verified analytics facts, concurrency and recovery on isolated PostgreSQL"
     assert.equal(purchase.verifiedInvoiceEvent(invoice as any, { ...intent, status: "processing" } as any, "starter_monthly", "upgrade"), null);
     assert.equal(purchase.verifiedInvoiceEvent(invoice as any, { ...intent, customer: "cus_someone_else" } as any, "starter_monthly", "upgrade"), null);
     await assert.rejects(purchase.reportVerifiedInvoice(invoice.id, "another_account"), /account mismatch/);
-    invoice.livemode = true;
+    invoice.livemode = false;
     await assert.rejects(purchase.reportVerifiedInvoice(invoice.id, user.id), /environment mismatch/);
   });
   await t.test("signed paid-invoice webhook queues purchase without a return page; retries share the durable transaction", async () => {
@@ -254,7 +255,6 @@ test("verified analytics facts, concurrency and recovery on isolated PostgreSQL"
       assert.equal(rows[0].environment, "production"); assert.equal(grants, 2);
     } finally {
       await db.processedStripeEvent.deleteMany({ where: { id: eventId } });
-      process.env.VERCEL_ENV = "preview"; process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID = TEST_GA_ID;
     }
   });
   await t.test("network dispatch is deferred until after the business transaction commits", async subtest => {
@@ -275,10 +275,10 @@ test("verified analytics facts, concurrency and recovery on isolated PostgreSQL"
       await db.$transaction(tx => reports.queueAnalyticsReport(tx, { userId: user.id, key, name: "generation_completed", params: { media_type: "video" }, context, occurredAt: new Date(Date.now() - age) }));
     }
     await add(`${user.id}:once`); const payloads: any[] = [];
-    const transport = (async (url: any, options: any) => { assert.match(url, /measurement_id=G-RP4MTRCXT0/); payloads.push(JSON.parse(options.body)); await new Promise(resolve => setTimeout(resolve, 10)); return new Response(null, { status: 204 }); }) as typeof fetch;
+    const transport = (async (url: any, options: any) => { assert.equal(new URL(url).searchParams.get("measurement_id"), PRODUCTION_GA_ID); payloads.push(JSON.parse(options.body)); await new Promise(resolve => setTimeout(resolve, 10)); return new Response(null, { status: 204 }); }) as typeof fetch;
     await Promise.all([reports.flushAnalyticsReports(20, transport), reports.flushAnalyticsReports(20, transport)]);
     assert.equal(payloads.length, 1); assert.equal(payloads[0].client_id, context.clientId);
-    assert.equal(payloads[0].events[0].params.session_id, String(context.sessionId)); assert.equal(payloads[0].events[0].params.debug_mode, true);
+    assert.equal(payloads[0].events[0].params.session_id, String(context.sessionId)); assert.equal(payloads[0].events[0].params.debug_mode, undefined);
     await add(`${user.id}:retry`); await reports.flushAnalyticsReports(20, (async () => new Response(null, { status: 429 })) as typeof fetch);
     const retry = await db.analyticsReport.findFirstOrThrow({ where: { userId: user.id, status: "retry" } });
     await db.analyticsReport.update({ where: { id: retry.id }, data: { nextAttemptAt: new Date(0) } }); await reports.flushAnalyticsReports(20, transport);

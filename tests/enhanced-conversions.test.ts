@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
 import { createSourceLoader } from "./helpers/load-source.ts";
-import { TEST_GA_ID } from "../lib/analytics-policy.ts";
+import { PRODUCTION_GA_ID } from "../lib/analytics-policy.ts";
 import { ACCOUNT_SCOPE_HEADER, getAccountScope } from "../lib/account-scope.ts";
 
 test("enhanced conversions: real API/queue/worker source with isolated storage and transport boundaries", async t => {
   const previous = { ...process.env };
   Object.assign(process.env, { NEXT_PUBLIC_GA_ENABLED: "true", NEXT_PUBLIC_GA_ENHANCED_CONVERSIONS_ENABLED: "true",
-    NEXT_PUBLIC_GA_MEASUREMENT_ID: TEST_GA_ID, NEXTAUTH_SECRET: "local_fixture_secret", GA_API_SECRET: "fixture", VERCEL_ENV: "preview" });
+    NEXT_PUBLIC_GA_MEASUREMENT_ID: PRODUCTION_GA_ID, NEXTAUTH_SECRET: "local_fixture_secret", GA_API_SECRET: "fixture", VERCEL_ENV: "production" });
   t.after(() => { for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key]; Object.assign(process.env, previous); });
   const user = { id: "fixture-account", email: "Fixture.Test@gmail.com", createdAt: new Date(Date.now() - 10000) };
   const contexts = new Map<string, any>(), facts = new Map<string, any>();
@@ -47,11 +47,11 @@ test("enhanced conversions: real API/queue/worker source with isolated storage a
   const policy = source<typeof import("../lib/enhanced-conversions")>("lib/enhanced-conversions.ts");
   const reports = source<typeof import("../lib/analytics-server")>("lib/analytics-server.ts");
   const api = source<typeof import("../app/api/analytics/advertising/route")>("app/api/analytics/advertising/route.ts");
-  const context = { clientId: "123.456", sessionId: 1791160000, capturedAt: Date.now(), measurementId: TEST_GA_ID, collectionBasis: "explicit" as const };
+  const context = { clientId: "123.456", sessionId: 1791160000, capturedAt: Date.now(), measurementId: PRODUCTION_GA_ID, collectionBasis: "explicit" as const };
   await reports.saveAnalyticsContext(db, user, context);
-  const headers = { origin: "http://localhost", "Content-Type": "application/json", [ACCOUNT_SCOPE_HEADER]: getAccountScope(session.user)!,
+  const headers = { origin: "https://www.flownana.com", "Content-Type": "application/json", [ACCOUNT_SCOPE_HEADER]: getAccountScope(session.user)!,
     cookie: `flownana_analytics=${reports.signAnalyticsContext(context)}` };
-  const request = (method: string, body: unknown, extra: any = {}) => new Request("http://localhost/api/analytics/advertising", {
+  const request = (method: string, body: unknown, extra: any = {}) => new Request("https://www.flownana.com/api/analytics/advertising", {
     method, headers: { ...headers, ...extra }, ...(method !== "GET" ? { body: JSON.stringify(body) } : {}) });
   const grant = async () => {
     // A new user action is later than the prior withdrawal's millisecond boundary.
@@ -68,7 +68,7 @@ test("enhanced conversions: real API/queue/worker source with isolated storage a
     assert.equal(policy.hashConversionEmail("bad"), null);
     const receipt = policy.adsWithdrawalReceipt(user.id, user.createdAt.toISOString(), "fixture-token");
     assert.ok(policy.readAdsWithdrawalReceipt(receipt)); assert.equal(policy.readAdsWithdrawalReceipt(receipt + "x"), null);
-    process.env.VERCEL_ENV = "production"; assert.equal(policy.readAdsWithdrawalReceipt(receipt), null); process.env.VERCEL_ENV = "preview";
+    process.env.VERCEL_ENV = "preview"; assert.equal(policy.readAdsWithdrawalReceipt(receipt), null); process.env.VERCEL_ENV = "production";
   });
   await t.test("default off; grants reject wrong origin, account, unverified email and absent analytics", async () => {
     assert.equal((await (await api.GET(request("GET", null))).json()).granted, false);

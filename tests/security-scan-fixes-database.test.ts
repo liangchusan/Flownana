@@ -5,7 +5,7 @@ import type { NextRequest } from "next/server";
 import { isolatedTestDatabase } from "./helpers/test-database.ts";
 import { createSourceLoader } from "./helpers/load-source.ts";
 import { ACCOUNT_SCOPE_HEADER, getAccountScope } from "../lib/account-scope.ts";
-import { TEST_GA_ID } from "../lib/analytics-policy.ts";
+import { PRODUCTION_GA_ID } from "../lib/analytics-policy.ts";
 
 const databaseUrl = process.env.FLOWNANA_TEST_DATABASE_URL;
 function barrier() {
@@ -17,8 +17,8 @@ function barrier() {
 test("scan fixes: entitlement admission and acknowledged consent withdrawal", { skip: !databaseUrl }, async t => {
   const db = isolatedTestDatabase(databaseUrl!);
   t.after(() => db.$disconnect());
-  Object.assign(process.env, { VERCEL_ENV: "preview", NEXT_PUBLIC_GA_ENABLED: "false",
-    NEXT_PUBLIC_GA_MEASUREMENT_ID: TEST_GA_ID, NEXTAUTH_SECRET: "isolated_scan_fix_fixture",
+  Object.assign(process.env, { VERCEL_ENV: "production", NEXT_PUBLIC_GA_ENABLED: "false",
+    NEXT_PUBLIC_GA_MEASUREMENT_ID: PRODUCTION_GA_ID, NEXTAUTH_SECRET: "isolated_scan_fix_fixture",
     GA_API_SECRET: "isolated_transport_fixture" });
   const json = (value: unknown, init?: ResponseInit) => {
     const response = Response.json(value, init) as Response & { cookies: object };
@@ -95,7 +95,7 @@ test("scan fixes: entitlement admission and acknowledged consent withdrawal", { 
       "next/server": { NextResponse: { json }, after() {} } });
     const reports = load<typeof import("../lib/analytics-server")>("lib/analytics-server.ts");
     const api = load<typeof import("../app/api/analytics/context/route")>("app/api/analytics/context/route.ts");
-    const context = { clientId: "111.222", sessionId: 12345, capturedAt: Date.now(), measurementId: TEST_GA_ID,
+    const context = { clientId: "111.222", sessionId: 12345, capturedAt: Date.now(), measurementId: PRODUCTION_GA_ID,
       withdrawalToken: randomUUID().replaceAll("-", "").repeat(2) };
     process.env.NEXT_PUBLIC_GA_ENHANCED_CONVERSIONS_ENABLED = String(enhanced);
     let receipt: string | undefined;
@@ -104,17 +104,17 @@ test("scan fixes: entitlement admission and acknowledged consent withdrawal", { 
       const grant = ads.newAdsConsent(f.user.email);
       receipt = ads.adsWithdrawalReceipt(f.user.id, f.account.accountCreatedAt, grant.token);
       await db.analyticsContext.create({ data: { id: ads.adsConsentKey(f.user.id), userId: f.user.id,
-        accountCreatedAt: f.user.createdAt, environment: "test", context: grant } });
+        accountCreatedAt: f.user.createdAt, environment: "production", context: grant } });
     }
     await db.$transaction(async tx => {
       await reports.saveAnalyticsContext(tx, f.user, context);
       await reports.queueAnalyticsReport(tx, { userId: f.user.id, key: f.user.id, name, params: {}, context });
     });
     const cookie = `flownana_analytics=${reports.signAnalyticsContext(context)}`;
-    const withdraw = () => api.DELETE(new Request("http://localhost/api/analytics/context", { method: "DELETE",
-      headers: { origin: "http://localhost", cookie, ...(authenticated ? { [ACCOUNT_SCOPE_HEADER]: getAccountScope(f.account)! } : {}) } }));
+    const withdraw = () => api.DELETE(new Request("https://www.flownana.com/api/analytics/context", { method: "DELETE",
+      headers: { origin: "https://www.flownana.com", cookie, ...(authenticated ? { [ACCOUNT_SCOPE_HEADER]: getAccountScope(f.account)! } : {}) } }));
     const withdrawAdvertising = () => load<typeof import("../app/api/analytics/advertising/route")>("app/api/analytics/advertising/route.ts")
-      .DELETE(new Request("http://localhost/api/analytics/advertising", { method: "DELETE", headers: { origin: "http://localhost" }, body: JSON.stringify({ receipt }) }));
+      .DELETE(new Request("https://www.flownana.com/api/analytics/advertising", { method: "DELETE", headers: { origin: "https://www.flownana.com" }, body: JSON.stringify({ receipt }) }));
     return { ...f, reports, withdraw, withdrawAdvertising, claimed, resume };
   }
 

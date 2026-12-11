@@ -1,16 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allowedAnalyticsHost, commerceEvent, measurementIdForEnvironment, PRODUCTION_GA_ID, publicCampaignHref, safeCampaignQuery, safePage, TEST_GA_ID, validContext } from "../lib/analytics-policy.ts";
+import { allowedAnalyticsHost, commerceEvent, measurementIdForEnvironment, PRODUCTION_GA_ID, publicCampaignHref, safeCampaignQuery, safePage, validContext } from "../lib/analytics-policy.ts";
 import { createSourceLoader } from "./helpers/load-source.ts";
 
-test("both environment and hostname prohibit cross-property collection", () => {
-  assert.equal(measurementIdForEnvironment("preview", PRODUCTION_GA_ID), null);
-  assert.equal(measurementIdForEnvironment("production", TEST_GA_ID), null);
+test("analytics requires the production property, environment and host", () => {
+  for (const environment of ["preview", "development", undefined]) {
+    assert.equal(measurementIdForEnvironment(environment, PRODUCTION_GA_ID), null);
+  }
+  assert.equal(measurementIdForEnvironment("production", "G-FIXTURE000"), null);
   assert.equal(measurementIdForEnvironment("production", PRODUCTION_GA_ID), PRODUCTION_GA_ID);
-  assert.equal(measurementIdForEnvironment(undefined, TEST_GA_ID), TEST_GA_ID);
-  assert.equal(allowedAnalyticsHost(PRODUCTION_GA_ID, "flownana-test.vercel.app"), false);
-  assert.equal(allowedAnalyticsHost(TEST_GA_ID, "www.flownana.com"), false);
-  assert.equal(allowedAnalyticsHost(TEST_GA_ID, "localhost"), true);
+  for (const hostname of ["preview.example.test", "localhost", "127.0.0.1"]) {
+    assert.equal(allowedAnalyticsHost(PRODUCTION_GA_ID, hostname), false);
+  }
+  assert.equal(allowedAnalyticsHost("G-FIXTURE000", "www.flownana.com"), false);
+  assert.equal(allowedAnalyticsHost(PRODUCTION_GA_ID, "flownana.com"), true);
+  assert.equal(allowedAnalyticsHost(PRODUCTION_GA_ID, "www.flownana.com"), true);
 });
 test("private paths, query strings, identity, media URLs and titles never survive page sanitization", () => {
   for (const path of ["/agent/private-thread?prompt=secret&token=secret", "/account/billing?session_id=cs_secret", "/private/person@example.com?code=secret"]) {
@@ -65,11 +69,11 @@ test("public navigation carries only sanitized campaigns, keeps target controls 
   assert.equal(publicCampaignHref("/video", "https://www.flownana.com/image?utm_campaign=one&utm_campaign=two&gclid=https://private"), "/video");
 });
 test("contexts require real GA format, correct property, nonfuture timestamp and lifetime", () => {
-  const c = { clientId: "1234.5678", sessionId: 1234, capturedAt: 10000, measurementId: TEST_GA_ID };
-  assert.ok(validContext(c, TEST_GA_ID, 10001));
-  for (const bad of [{ ...c, clientId: "email@example.com" }, { ...c, sessionId: 0 }, { ...c, capturedAt: 10002 }, { ...c, measurementId: PRODUCTION_GA_ID }]) assert.equal(validContext(bad, TEST_GA_ID, 10001), null);
-  assert.equal(validContext(c, TEST_GA_ID, 10000 + 72 * 3600000), null);
-  assert.deepEqual(validContext({ ...c, email: "private@example.test" }, TEST_GA_ID, 10001), c);
+  const c = { clientId: "1234.5678", sessionId: 1234, capturedAt: 10000, measurementId: PRODUCTION_GA_ID };
+  assert.ok(validContext(c, PRODUCTION_GA_ID, 10001));
+  for (const bad of [{ ...c, clientId: "email@example.com" }, { ...c, sessionId: 0 }, { ...c, capturedAt: 10002 }, { ...c, measurementId: "G-FIXTURE000" }]) assert.equal(validContext(bad, PRODUCTION_GA_ID, 10001), null);
+  assert.equal(validContext(c, PRODUCTION_GA_ID, 10000 + 72 * 3600000), null);
+  assert.deepEqual(validContext({ ...c, email: "private@example.test" }, PRODUCTION_GA_ID, 10001), c);
 });
 test("ecommerce units are dollars, price/item/value match and invalid amounts are rejected", () => {
   assert.deepEqual(commerceEvent("starter_monthly", 1600, "usd"), { currency: "USD", value: 16, items: [{ item_id: "starter_monthly", item_name: "starter monthly", price: 16, quantity: 1 }] });
@@ -85,14 +89,14 @@ test("browser checkout requires a real Stripe URL and reports once per Checkout"
   const storage = new Map<string, string>();
   const emitted: unknown[][] = [];
   Object.defineProperty(globalThis, "window", { configurable: true, value: {
-    location: { hostname: "localhost", href: "http://localhost/pricing", origin: "http://localhost" },
+    location: { hostname: "www.flownana.com", href: "https://www.flownana.com/pricing", origin: "https://www.flownana.com" },
     localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) },
     gtag: (...args: unknown[]) => emitted.push(args),
     dispatchEvent() {},
   } });
   Object.defineProperty(globalThis, "document", { configurable: true, value: { referrer: "" } });
   const oldEnabled = process.env.NEXT_PUBLIC_GA_ENABLED, oldId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
-  process.env.NEXT_PUBLIC_GA_ENABLED = "true"; process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID = TEST_GA_ID;
+  process.env.NEXT_PUBLIC_GA_ENABLED = "true"; process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID = PRODUCTION_GA_ID;
   t.after(() => {
     originalWindow ? Object.defineProperty(globalThis, "window", originalWindow) : Reflect.deleteProperty(globalThis, "window");
     originalDocument ? Object.defineProperty(globalThis, "document", originalDocument) : Reflect.deleteProperty(globalThis, "document");
@@ -116,7 +120,7 @@ test("Google tag initialization uses the SDK command object and configures one c
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
   const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
   const effects: Array<() => unknown> = [];
-  const browser = { location: { hostname: "localhost", href: "http://localhost/", origin: "http://localhost" },
+  const browser = { location: { hostname: "www.flownana.com", href: "https://www.flownana.com/", origin: "https://www.flownana.com" },
     addEventListener() {}, removeEventListener() {}, setInterval() { return 1; }, clearInterval() {}, dataLayer: [] as unknown[], gtag: undefined as any };
   Object.defineProperty(globalThis, "window", { configurable: true, value: browser });
   Object.defineProperty(globalThis, "document", { configurable: true, value: { referrer: "" } });
@@ -127,7 +131,7 @@ test("Google tag initialization uses the SDK command object and configures one c
   const source = createSourceLoader({
     react: { useLayoutEffect() {}, useEffect: (work: () => unknown) => effects.push(work), useRef: () => ({ current: null }), useState: () => [false, () => {}] },
     "next-auth/react": { useSession: () => ({ data: null }) }, "next/navigation": { useSearchParams: () => new URLSearchParams(), usePathname: () => "/" },
-    "@/lib/analytics": { GA_ENABLED: true, GA_MEASUREMENT_ID: TEST_GA_ID, hasAnalyticsConsent: () => true, setTagDisabled() {}, syncAnalyticsBrowserBlock() {}, captureSignupCampaign: async () => true, captureAnalyticsContext: async () => null, trackPageView: () => true },
+    "@/lib/analytics": { GA_ENABLED: true, GA_MEASUREMENT_ID: PRODUCTION_GA_ID, hasAnalyticsConsent: () => true, setTagDisabled() {}, syncAnalyticsBrowserBlock() {}, captureSignupCampaign: async () => true, captureAnalyticsContext: async () => null, trackPageView: () => true },
   });
   source<any>("components/analytics/analytics-events.tsx").AnalyticsEvents({ measurementAllowed: true });
   effects[0]();
@@ -137,8 +141,8 @@ test("Google tag initialization uses the SDK command object and configures one c
   assert.equal(consent[0], "consent"); assert.equal(consent[1], "default");
   assert.deepEqual(consent[2], { analytics_storage: "granted", ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted" });
   const config = browser.dataLayer[2] as IArguments;
-  assert.equal(config[0], "config"); assert.equal(config[1], TEST_GA_ID);
-  assert.equal(config[2].send_page_view, false); assert.equal(config[2].debug_mode, true);
+  assert.equal(config[0], "config"); assert.equal(config[1], PRODUCTION_GA_ID);
+  assert.equal(config[2].send_page_view, false); assert.equal(config[2].debug_mode, undefined);
   effects[0](); assert.equal(browser.dataLayer.length, 4);
   assert.equal((browser.dataLayer[3] as IArguments)[0], "consent");
 });
@@ -149,7 +153,7 @@ test("context capture confirms the SDK identifiers after initial session startup
   let clientReads = 0;
   const browser = {
     dispatchEvent() {},
-    location: { hostname: "localhost" },
+    location: { hostname: "www.flownana.com" },
     localStorage: { getItem: (key: string) => key === "flownana_analytics_consent" ? "granted" : null },
     gtag: (command: string, _id: string, key: string, callback: (value: unknown) => void) => {
       assert.equal(command, "get");
@@ -157,7 +161,7 @@ test("context capture confirms the SDK identifiers after initial session startup
     },
   };
   Object.defineProperty(globalThis, "window", { configurable: true, value: browser });
-  Object.assign(process.env, { NEXT_PUBLIC_GA_ENABLED: "true", NEXT_PUBLIC_GA_MEASUREMENT_ID: TEST_GA_ID });
+  Object.assign(process.env, { NEXT_PUBLIC_GA_ENABLED: "true", NEXT_PUBLIC_GA_MEASUREMENT_ID: PRODUCTION_GA_ID });
   t.after(() => {
     originalWindow ? Object.defineProperty(globalThis, "window", originalWindow) : Reflect.deleteProperty(globalThis, "window");
     previousEnabled === undefined ? delete process.env.NEXT_PUBLIC_GA_ENABLED : process.env.NEXT_PUBLIC_GA_ENABLED = previousEnabled;
@@ -176,7 +180,7 @@ test("syncAnalyticsBrowserBlock clears legacy analytics block cookies", t => {
   const previousEnabled = process.env.NEXT_PUBLIC_GA_ENABLED, previousId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
   const cookies = new Map<string, string>([["flownana_analytics_blocked", "1"]]);
   Object.defineProperty(globalThis, "window", { configurable: true, value: {
-    location: { hostname: "localhost", protocol: "http:", href: "http://localhost/", origin: "http://localhost" },
+    location: { hostname: "www.flownana.com", protocol: "https:", href: "https://www.flownana.com/", origin: "https://www.flownana.com" },
     dispatchEvent() {},
   } });
   Object.defineProperty(globalThis, "document", { configurable: true, value: {
@@ -188,7 +192,7 @@ test("syncAnalyticsBrowserBlock clears legacy analytics block cookies", t => {
       if (value.includes("Max-Age=0")) cookies.delete(k); else cookies.set(k, v);
     },
   } });
-  Object.assign(process.env, { NEXT_PUBLIC_GA_ENABLED: "true", NEXT_PUBLIC_GA_MEASUREMENT_ID: TEST_GA_ID });
+  Object.assign(process.env, { NEXT_PUBLIC_GA_ENABLED: "true", NEXT_PUBLIC_GA_MEASUREMENT_ID: PRODUCTION_GA_ID });
   t.after(() => {
     originalWindow ? Object.defineProperty(globalThis, "window", originalWindow) : Reflect.deleteProperty(globalThis, "window");
     originalDocument ? Object.defineProperty(globalThis, "document", originalDocument) : Reflect.deleteProperty(globalThis, "document");

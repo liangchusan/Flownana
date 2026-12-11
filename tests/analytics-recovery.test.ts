@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { analyticsRetryDelay, authorizedAnalyticsOperator } from "../lib/analytics-recovery-policy.ts";
+import { PRODUCTION_GA_ID } from "../lib/analytics-policy.ts";
 import { createSourceLoader } from "./helpers/load-source.ts";
 
 test("retry timing respects Retry-After without tight loops; operator endpoints fail closed", t => {
@@ -21,9 +22,9 @@ test("retry timing respects Retry-After without tight loops; operator endpoints 
 test("recovery drains more than one batch, respects budget and quarantines uncertain events", async t => {
   const envKeys = ["NEXT_PUBLIC_GA_ENABLED", "NEXT_PUBLIC_GA_MEASUREMENT_ID", "GA_API_SECRET", "VERCEL_ENV"];
   const old = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
-  Object.assign(process.env, { NEXT_PUBLIC_GA_ENABLED: "true", NEXT_PUBLIC_GA_MEASUREMENT_ID: "G-RP4MTRCXT0", GA_API_SECRET: "fixture_only", VERCEL_ENV: "preview" });
+  Object.assign(process.env, { NEXT_PUBLIC_GA_ENABLED: "true", NEXT_PUBLIC_GA_MEASUREMENT_ID: PRODUCTION_GA_ID, GA_API_SECRET: "fixture_only", VERCEL_ENV: "production" });
   t.after(() => { for (const key of envKeys) old[key] === undefined ? delete process.env[key] : process.env[key] = old[key]; });
-  const context = { clientId: "1.2", sessionId: Math.floor(Date.now() / 1000), capturedAt: Date.now(), measurementId: "G-RP4MTRCXT0" };
+  const context = { clientId: "1.2", sessionId: Math.floor(Date.now() / 1000), capturedAt: Date.now(), measurementId: PRODUCTION_GA_ID };
   const rows = Array.from({ length: 63 }, (_, i) => ({ id: `fixture_${i}`, userId: "fixture", name: "generation_completed", context, occurredAt: new Date(), status: "pending", nextAttemptAt: new Date(0), leaseUntil: null, params: {}, attempts: 0 }));
   let notifications = 0;
   const due = (r: typeof rows[number]) => ["pending", "retry"].includes(r.status) && r.nextAttemptAt <= new Date();
@@ -123,7 +124,7 @@ test("invoice verification remains read-only and the original purchase queue ret
   const subject = createSourceLoader({ "@/lib/prisma": { prisma: { user: tx.user, $transaction: async (fn: any) => fn(tx) } },
     "@/lib/stripe": { getStripe: () => ({ invoices: { retrieve: async () => invoice }, subscriptions: { retrieve: async () => sub }, paymentIntents: { retrieve: async () => intent } }) },
     "@/lib/plans": { getPriceKeyFromStripePriceId: () => ({ key: "starter_monthly" }) },
-    "@/lib/analytics-server": { serverMeasurementId: () => "G-RP4MTRCXT0", getAccountAnalyticsContext: async () => null, queueAnalyticsReport: async (_tx: any, event: any) => { queued.push(event); } },
+    "@/lib/analytics-server": { serverMeasurementId: () => PRODUCTION_GA_ID, getAccountAnalyticsContext: async () => null, queueAnalyticsReport: async (_tx: any, event: any) => { queued.push(event); } },
   })<typeof import("../lib/analytics-purchase")>("lib/analytics-purchase.ts");
   assert.equal((await subject.verifiedInvoiceDetails(invoice.id))?.params.value, 16);
   assert.equal(queued.length, 0);

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { landingCampaign, readCampaignTouch, CAMPAIGN_COOKIE, CAMPAIGN_RECEIPT, SEARCH_CAMPAIGNS, CAMPAIGN_TTL } from "../lib/signup-campaign.ts";
-import { publicCampaignHref, safePage, TEST_GA_ID } from "../lib/analytics-policy.ts";
+import { publicCampaignHref, safePage, PRODUCTION_GA_ID } from "../lib/analytics-policy.ts";
 import { createSourceLoader } from "./helpers/load-source.ts";
 import { isolatedTestDatabase } from "./helpers/test-database.ts";
 import { sameRequestOrigin } from "../lib/request-origin.ts";
@@ -90,8 +90,8 @@ const dbUrl = process.env.FLOWNANA_TEST_DATABASE_URL;
 test("only the approved Google OAuth attempt binds a new account; retry, withdrawal and deletion are isolated", { skip: !dbUrl }, async t => {
   const db = isolatedTestDatabase(dbUrl!);
   const saved = { ...process.env };
-  Object.assign(process.env, { NEXT_PUBLIC_GA_ENABLED: "true", NEXT_PUBLIC_GA_MEASUREMENT_ID: TEST_GA_ID,
-    NEXT_PUBLIC_GA_ENHANCED_CONVERSIONS_ENABLED: "true", VERCEL_ENV: "preview" });
+  Object.assign(process.env, { NEXT_PUBLIC_GA_ENABLED: "true", NEXT_PUBLIC_GA_MEASUREMENT_ID: PRODUCTION_GA_ID,
+    NEXT_PUBLIC_GA_ENHANCED_CONVERSIONS_ENABLED: "true", VERCEL_ENV: "production" });
   const load = createSourceLoader({ "@/lib/prisma": { prisma: db }, "next/server": { after: () => {} } });
   const server = load<typeof import("../lib/signup-campaign-server")>("lib/signup-campaign-server.ts");
   const users = load<typeof import("../lib/user-sync")>("lib/user-sync.ts");
@@ -110,14 +110,14 @@ test("only the approved Google OAuth attempt binds a new account; retry, withdra
   }
   async function prepare(v: ReturnType<typeof visit>, country: string, extra = {}) {
     const response = Response.json({ url: "https://accounts.google.com/o/oauth2/v2/auth?state=" + v.state });
-    const request = new Request("http://localhost/api/auth/signin/google", { headers: { cookie: v.cookie, "x-vercel-ip-country": country, ...extra } });
+    const request = new Request("https://www.flownana.com/api/auth/signin/google", { headers: { cookie: v.cookie, "x-vercel-ip-country": country, ...extra } });
     await server.prepareCampaignLogin(request, response);
     const receipt = response.headers.get("set-cookie")?.split(";")[0];
     if (receipt) v.cookie += "; " + receipt;
     return receipt;
   }
   function signup(v: ReturnType<typeof visit>, name: string, state = v.state, extra = {}) {
-    const request = new Request("http://localhost/api/auth/callback/google?state=" + state,
+    const request = new Request("https://www.flownana.com/api/auth/callback/google?state=" + state,
       { headers: { cookie: v.cookie, "x-vercel-ip-country": "TW", ...extra } });
     return server.runCampaignCallback(request, () => users.upsertAppUser({ id: prefix + name, email: prefix + name + "@example.test" }));
   }
@@ -140,18 +140,18 @@ test("only the approved Google OAuth attempt binds a new account; retry, withdra
   // A genuinely separate visit and account may have its own first touch.
   const c = visit(jp); await prepare(c, "JP"); await signup(c, "C");
   const completedLogin = Response.json({}, { headers: { "set-cookie": "__Secure-next-auth.session-token=local-fixture; HttpOnly" } });
-  await server.finishCampaignLogin(new Request("http://localhost/api/auth/callback/google?state=" + c.state, { headers: { cookie: c.cookie } }), completedLogin);
+  await server.finishCampaignLogin(new Request("https://www.flownana.com/api/auth/callback/google?state=" + c.state, { headers: { cookie: c.cookie } }), completedLogin);
   assert.ok(completedLogin.headers.getSetCookie().some(v => v.includes(CAMPAIGN_COOKIE + "=used." + jp)));
   // Exercise the exact operator's query against two acquisition cohorts.
   for (const name of ["A", "C"]) {
     const userId = prefix + name;
     const generation = await db.generation.create({ data: { userId, type: "image", prompt: "fixture", status: "success" } });
-    await db.analyticsReport.create({ data: { id: generation.id, userId, name: "generation_completed", params: {}, environment: "test", status: "missing_context", occurredAt: new Date(), nextAttemptAt: new Date() } });
+    await db.analyticsReport.create({ data: { id: generation.id, userId, name: "generation_completed", params: {}, environment: "production", status: "missing_context", occurredAt: new Date(), nextAttemptAt: new Date() } });
   }
   const sql = readFileSync(new URL("../docs/operations/SIGNUP-CAMPAIGN.md", import.meta.url), "utf8").split("\x60\x60\x60sql\n")[1].split("\n\x60\x60\x60")[0];
   const query = sql.slice(sql.indexOf("WITH cohort"), sql.lastIndexOf(";"));
   const cohorts = await db.$queryRawUnsafe<{ campaign: string; submitted_users: bigint; successful_users: bigint }[]>(query,
-    new Date(Date.now() - 3600_000), new Date(Date.now() + 1000), new Date(Date.now() + 1000), [], "test");
+    new Date(Date.now() - 3600_000), new Date(Date.now() + 1000), new Date(Date.now() + 1000), [], "production");
   for (const id of [tw, jp]) {
     const row = cohorts.find(r => r.campaign === id);
     assert.equal(row?.submitted_users, 1n); assert.equal(row?.successful_users, 1n);

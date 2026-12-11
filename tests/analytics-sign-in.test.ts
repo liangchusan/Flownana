@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { PRODUCTION_GA_ID } from "../lib/analytics-policy.ts";
 import { createSourceLoader } from "./helpers/load-source.ts";
 
 const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
@@ -8,7 +9,7 @@ function fixture(t: TestContext, options: { pending?: boolean; denied?: boolean;
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.parse("2026-10-27T00:00:00Z") });
   const keys = ["NODE_ENV", "NEXT_PUBLIC_GA_ENABLED", "NEXT_PUBLIC_GA_MEASUREMENT_ID", "NEXT_PUBLIC_ENABLE_TEST_AUTH"];
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
-  Object.assign(process.env, { NODE_ENV: "production", NEXT_PUBLIC_GA_ENABLED: options.disabled ? "false" : "true", NEXT_PUBLIC_GA_MEASUREMENT_ID: "G-RP4MTRCXT0", NEXT_PUBLIC_ENABLE_TEST_AUTH: "false" });
+  Object.assign(process.env, { NODE_ENV: "production", NEXT_PUBLIC_GA_ENABLED: options.disabled ? "false" : "true", NEXT_PUBLIC_GA_MEASUREMENT_ID: PRODUCTION_GA_ID, NEXT_PUBLIC_ENABLE_TEST_AUTH: "false" });
   const globals = ["window", "navigator", "fetch", "document"] as const;
   const descriptors = globals.map(key => Object.getOwnPropertyDescriptor(globalThis, key));
   t.after(() => {
@@ -17,7 +18,7 @@ function fixture(t: TestContext, options: { pending?: boolean; denied?: boolean;
   });
   const storage = new Map<string, string>(options.denied ? [["flownana_analytics_consent", "denied"]] : []);
   const browser = Object.assign(new EventTarget(), {
-    location: new URL("http://localhost/image?utm_source=google&utm_medium=cpc&utm_campaign=fixture"),
+    location: new URL("https://www.flownana.com/image?utm_source=google&utm_medium=cpc&utm_campaign=fixture"),
     localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) },
     gtag: undefined as undefined | ((...args: any[]) => void),
   });

@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { isolatedTestDatabase } from "./helpers/test-database.ts";
 import { createSourceLoader } from "./helpers/load-source.ts";
 import { SIGNUP_IP_WINDOW_MS, SIGNUP_BONUS_LIFETIME_MS } from "../lib/signup-bonus-policy.ts";
-import { TEST_GA_ID } from "../lib/analytics-policy.ts";
+import { PRODUCTION_GA_ID } from "../lib/analytics-policy.ts";
 
 const databaseUrl = process.env.FLOWNANA_TEST_DATABASE_URL;
 test("signup bonus: actual PostgreSQL eligibility, ledger, concurrency and permissions", { skip: !databaseUrl }, async t => {
@@ -126,12 +126,12 @@ test("signup bonus: actual PostgreSQL eligibility, ledger, concurrency and permi
   });
 
   await t.test("signup gift is independent of GA consent; real signup facts still deduplicate", async () => {
-    Object.assign(process.env, { NEXT_PUBLIC_GA_ENABLED: "true", NEXT_PUBLIC_GA_MEASUREMENT_ID: TEST_GA_ID,
-      VERCEL_ENV: "preview", GA_API_SECRET: "signup_test_transport_fixture" });
+    Object.assign(process.env, { NEXT_PUBLIC_GA_ENABLED: "true", NEXT_PUBLIC_GA_MEASUREMENT_ID: PRODUCTION_GA_ID,
+      VERCEL_ENV: "production", GA_API_SECRET: "signup_test_transport_fixture" });
     try {
       for (const allowed of [true, false]) {
         const p = { ...input(evidence()), analyticsContext: allowed ? {
-          clientId: "123.456", sessionId: 1793000000, capturedAt: clock, measurementId: TEST_GA_ID,
+          clientId: "123.456", sessionId: 1793000000, capturedAt: clock, measurementId: PRODUCTION_GA_ID,
         } : null };
         await users.upsertAppUser(p); await users.upsertAppUser(p);
         assert.equal(await reason(p.id), "granted");

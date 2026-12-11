@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createSourceLoader } from "./helpers/load-source.ts";
-import { ANALYTICS_BLOCK_COOKIE, ANALYTICS_COOKIE, TEST_GA_ID } from "../lib/analytics-policy.ts";
+import { ANALYTICS_BLOCK_COOKIE, ANALYTICS_COOKIE, PRODUCTION_GA_ID } from "../lib/analytics-policy.ts";
 
 test("Google callback preserves signed analytics context across all regions regardless of legacy block cookies or GPC", async t => {
   const keys = ["NODE_ENV", "VERCEL_ENV", "NEXT_PUBLIC_GA_ENABLED", "NEXT_PUBLIC_GA_MEASUREMENT_ID", "NEXTAUTH_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GA_API_SECRET"];
   const prior = Object.fromEntries(keys.map(key => [key, process.env[key]]));
-  Object.assign(process.env, { NODE_ENV: "production", VERCEL_ENV: "preview", NEXT_PUBLIC_GA_ENABLED: "true", NEXT_PUBLIC_GA_MEASUREMENT_ID: TEST_GA_ID, NEXTAUTH_SECRET: "fixture-only-not-a-real-secret", GOOGLE_CLIENT_ID: "fixture", GOOGLE_CLIENT_SECRET: "GOCSPX-fixture" });
+  Object.assign(process.env, { NODE_ENV: "production", VERCEL_ENV: "production", NEXT_PUBLIC_GA_ENABLED: "true", NEXT_PUBLIC_GA_MEASUREMENT_ID: PRODUCTION_GA_ID, NEXTAUTH_SECRET: "fixture-only-not-a-real-secret", GOOGLE_CLIENT_ID: "fixture", GOOGLE_CLIENT_SECRET: "GOCSPX-fixture" });
   delete process.env.GA_API_SECRET;
   t.after(() => { for (const key of keys) prior[key] === undefined ? delete process.env[key] : process.env[key] = prior[key]; });
   const jar = new Map<string, string>(); let requestHeaders = new Headers();
@@ -36,7 +36,7 @@ test("Google callback preserves signed analytics context across all regions rega
   ] as const;
   for (const [index, c] of cases.entries()) {
     jar.clear(); requestHeaders = new Headers({ "x-vercel-ip-country": c.country, "sec-gpc": c.gpc ? "1" : "0" });
-    const signed = server.signAnalyticsContext({ clientId: "123.456", sessionId: 1793000000, capturedAt: Date.now(), measurementId: TEST_GA_ID, collectionBasis: c.basis });
+    const signed = server.signAnalyticsContext({ clientId: "123.456", sessionId: 1793000000, capturedAt: Date.now(), measurementId: PRODUCTION_GA_ID, collectionBasis: c.basis });
     jar.set(ANALYTICS_COOKIE, signed!); if (c.blocked) jar.set(ANALYTICS_BLOCK_COOKIE, "1");
     assert.equal(await auth.authOptions.callbacks!.signIn!({ user: { id: `fixture-${index}`, email: "fixture@example.test" }, account: { provider: "google" }, profile: { email_verified: true } } as any), true);
     assert.equal(rows.at(-1).status, "pending", JSON.stringify(c));

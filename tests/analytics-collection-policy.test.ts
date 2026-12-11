@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { analyticsCollectionBasis, analyticsCollectionPolicy, permitsAnalyticsContext } from "../lib/analytics-collection-policy.ts";
-import { TEST_GA_ID } from "../lib/analytics-policy.ts";
+import { PRODUCTION_GA_ID } from "../lib/analytics-policy.ts";
 import { createSourceLoader } from "./helpers/load-source.ts";
 
 test("all regions default to analytics and advertising enabled without GPC blocking", () => {
@@ -22,7 +22,7 @@ test("all regions default to analytics and advertising enabled without GPC block
 test("policy endpoint returns default-on analytics across regions", async () => {
   const route = createSourceLoader({})<typeof import("../app/api/analytics/policy/route")>("app/api/analytics/policy/route.ts");
   for (const country of ["US", "DE", "JP", "KR"]) {
-    const response = route.GET(new Request("https://flownana-test.vercel.app/api/analytics/policy", { headers: { "x-vercel-ip-country": country } }));
+    const response = route.GET(new Request("https://www.flownana.com/api/analytics/policy", { headers: { "x-vercel-ip-country": country } }));
     assert.match(response.headers.get("cache-control")!, /private, no-store/);
     assert.deepEqual(await response.json(), { defaultAnalytics: true, defaultAdvertising: true, country, gpc: false });
   }
@@ -33,10 +33,10 @@ test("browser analytics consent is immediately active on allowed host without wa
   const prevEnabled = process.env.NEXT_PUBLIC_GA_ENABLED;
   const prevId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
   process.env.NEXT_PUBLIC_GA_ENABLED = "true";
-  process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID = TEST_GA_ID;
+  process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID = PRODUCTION_GA_ID;
   Object.defineProperty(globalThis, "window", {
     configurable: true,
-    value: { location: { hostname: "localhost", protocol: "http:" }, dispatchEvent() {} },
+    value: { location: { hostname: "www.flownana.com", protocol: "https:" }, dispatchEvent() {} },
   });
   t.after(() => {
     originalWindow ? Object.defineProperty(globalThis, "window", originalWindow) : Reflect.deleteProperty(globalThis, "window");
