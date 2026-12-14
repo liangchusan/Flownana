@@ -11,7 +11,7 @@
 
 ## 内部获客看板上线与四源联调（2026-12-14，已上线）
 
-- 已实现 5 张聚合表、`lib/admin-data/` 同步与查询模块、`GET /api/admin/data`、`POST /api/admin/data/sync`、`/admin/data` 页面及 `.github/workflows/marketing-sync.yml`；经用户授权已在正式库（`kbpmirqktzxlpkfeuhtn`）应用 `20261212133000_marketing_analytics_dashboard` 迁移并核对 5 张表 RLS 与 `flownana_app` 权限（通过 Supabase MCP 执行，`_prisma_migrations` 无该条记录）。
+- 已实现 5 张聚合表、`lib/admin-data/` 同步与查询模块、`GET /api/admin/data`、`POST /api/admin/data/sync`、`/admin/data` 页面及 `.github/workflows/marketing-sync.yml`；经用户授权已在正式库（`kbpmirqktzxlpkfeuhtn`）应用 `20261212133000_marketing_analytics_dashboard` 迁移并核对 5 张表 RLS 与 `flownana_app` 权限，且已通过 `prisma migrate resolve --applied` 补记 `_prisma_migrations`（`prisma migrate status` 显示 21 项迁移已同步）。
 - 本地 `.env.local` 与 Vercel Production 已配置真实凭证（`ADMIN_ANALYTICS_EMAILS`、`ANALYTICS_EXCLUDED_EMAILS`、Google Ads/GA4 凭证及 `CRON_SECRET`），GitHub Secrets 已配置 `CRON_SECRET`；`google-auth.ts`、`ga4.ts`、`stripe.ts`、`query.ts` 已在四源联调后加固，实测三源全部 `success`（Ads 20 行 / 1,954 展示 / 212 点击 / US\$186.70；GA4 85 行 / 249 会话；Stripe 1 行 US\$16.00 并正确标记 `excludedAccount=true`）。
 - 校验与部署：`npx tsc --noEmit`、`npm run test`（566 项：549 通过 / 17 跳过 / 0 失败）、`npm run lint`（0 错误 / 12 既有警告）、`npm run design:check`、`npm run build` 均已通过；提交 `6cef675` 已推送并部署至 Vercel Production（`www.flownana.com`），`npm run smoke:prod` 28 项通过。
 - 剩余待办与风险：1）登录后的 `/admin/data` 管理员与 403 非管理员界面需由管理员在正式站实测；2）GA4 和 Google Ads 汇总数据无法排除测试账号（仅业务库与 Stripe 支持排除）。
