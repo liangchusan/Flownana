@@ -366,3 +366,87 @@ model AnalyticsMonitorState {
   coverageAudit       Json?
   updatedAt           DateTime @updatedAt
 }
+
+model MarketingGoogleAdsDaily {
+  id String @id @default(cuid())
+  accountId String
+  reportDate String
+  campaignId String
+  campaignName String
+  impressions Int
+  clicks Int
+  costMicros BigInt
+  currencyCode String
+  syncedAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([accountId, reportDate, campaignId])
+  @@index([reportDate, campaignId])
+}
+
+model MarketingGa4SessionDaily {
+  id String @id @default(cuid())
+  propertyId String
+  reportDate String
+  channelGroup String
+  campaignKey String
+  campaignName String
+  sessions Int
+  activeUsers Int
+  coverageStatus String
+  syncedAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([propertyId, reportDate, channelGroup, campaignKey])
+  @@index([reportDate, campaignKey])
+}
+
+model MarketingGa4EventDaily {
+  id String @id @default(cuid())
+  propertyId String
+  reportDate String
+  channelGroup String
+  campaignKey String
+  campaignName String
+  eventName String
+  eventCount Int
+  activeUsers Int
+  coverageStatus String
+  syncedAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([propertyId, reportDate, channelGroup, campaignKey, eventName])
+  @@index([reportDate, eventName, campaignKey])
+}
+
+model MarketingStripePaymentDaily {
+  id String @id @default(cuid())
+  accountId String
+  reportDate String
+  currency String
+  campaignKey String
+  excludedAccount Boolean @default(false)
+  succeededCount Int
+  succeededAmountMinor BigInt
+  refundCount Int
+  refundAmountMinor BigInt
+  syncedAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([accountId, reportDate, currency, campaignKey, excludedAccount])
+  @@index([reportDate, campaignKey])
+}
+
+model MarketingSyncRun {
+  id String @id @default(cuid())
+  source String
+  status String
+  windowStart String
+  windowEnd String
+  coveredDates String[] @default([])
+  rowCount Int @default(0)
+  errorSummary String?
+  startedAt DateTime @default(now())
+  finishedAt DateTime?
+  @@index([source, startedAt(sort: Desc)])
+}

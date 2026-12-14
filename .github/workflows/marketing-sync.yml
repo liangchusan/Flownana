@@ -1,0 +1,26 @@
+name: Marketing data sync
+on:
+  schedule:
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Complete days to sync (1–30)
+        default: "7"
+      sources:
+        description: Comma-separated sources (google_ads,ga4,stripe); empty means all
+        default: ""
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync marketing data
+        env:
+          APP_URL: ${{ vars.FLOWNANA_APP_URL || 'https://www.flownana.com' }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          DAYS: ${{ inputs.days || '7' }}
+          SOURCES: ${{ inputs.sources || '' }}
+        run: |
+          set -eu
+          payload=$(node -e 'const d=Number(process.env.DAYS); const s=process.env.SOURCES.split(",").map(x=>x.trim()).filter(Boolean); if (!Number.isInteger(d)||d<1||d>30||s.some(x=>!["google_ads","ga4","stripe"].includes(x))) process.exit(1); console.log(JSON.stringify({days:d,...(s.length?{sources:s}:{})}));')
+          curl --fail --silent --show-error --output /dev/null -X POST "${APP_URL%/}/api/admin/data/sync" -H "Authorization: Bearer ${CRON_SECRET}" -H 'Content-Type: application/json' --data "$payload"

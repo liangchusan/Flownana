@@ -1,8 +1,26 @@
 # Flownana 工程记忆
 
-更新：2026-12-10。本文只维护当前实现、部署、未发布工作和风险。
+更新：2026-12-14。本文只维护当前实现、部署、未发布工作和风险。
 产品及验收以 [PRODUCT](./docs/PRODUCT.md) 为准，UI 以 [DESIGN](./docs/DESIGN.md) 为准；
 目录地图见 [README](./README.md)，历史查阅见 [文档导航](./docs/README.md#历史资料)。
+
+## 域名迁移（2026-12-13）
+
+- flownana.com 权威 DNS 已切换至 bella.ns.cloudflare.com、guss.ns.cloudflare.com，注册局与 Google 公共 DNS 已确认。13 条业务记录均仅 DNS，TTL 自动。保留 Vercel 直连、阿里邮箱及 Google 验证。原阿里云解析未删除（dns23.hichina.com、dns24.hichina.com）。
+- 切换后生产冒烟 28 项通过，未实测邮件收发、真实登录和交易。Cloudflare 域名已激活。12 月 13 日已提交 Cloudflare Registrar 转入（结账显示 USD 11.17，保留默认自动续费），阿里云已收到请求，Verisign RDAP 显示 pending transfer，NS 不变。普通转移处理中，勿重复提交。完成后核实注册商、自动续费、账单及到期日是否由 2027-12-30 延至 2028-12-30。
+
+## 内部获客看板本地实现与四源联调（2026-12-14，未部署生产）
+
+- 本地已实现 5 张聚合表、`lib/admin-data/` 同步与查询模块、`GET /api/admin/data`、`POST /api/admin/data/sync`、`/admin/data` 页面及 `.github/workflows/marketing-sync.yml`；经用户授权已在正式库（`kbpmirqktzxlpkfeuhtn`）应用 `20261212133000_marketing_analytics_dashboard` 迁移并核对 5 张表 RLS 与 `flownana_app` 权限（通过 Supabase MCP 执行，`_prisma_migrations` 无该条记录）。
+- 本地 `.env.local` 已配置真实凭证并完成近 7 个完整日（LA `2026-12-07`–`2026-12-13`）全量同步与修复：1）`google-auth.ts` 优先使用 `GA4_CLIENT_ID` / `GOOGLE_ADS_CLIENT_ID` 避免误用 NextAuth 客户端；2）`ga4.ts` 写入前按维度合并同日同渠道同 `campaignKey` 的多行名称；3）`stripe.ts` 改用 `autoPagingEach` 并兼容受限密钥无 `Account:Read` 权限回退；4）`query.ts` 将泛型 `sum` 改为函数声明以兼容 JSX 测试加载器。实测三源全部 `success`（Ads 20 行 / 1,954 展示 / 212 点击 / US\$186.70；GA4 85 行 / 249 会话；Stripe 1 行 US\$16.00 并正确标记 `excludedAccount=true`）。
+- 本地验证：`npx tsc --noEmit`、`npm run test`（566 项：549 通过 / 17 跳过 / 0 失败）、`npm run lint`（0 错误 / 12 既有警告）、`npm run design:check`、`npm run build` 均已通过；内置浏览器于 `1440px` 与 `390px` 验收 `/admin/data` 未登录引导页无横向溢出与控制台报错。
+- 剩余待办与风险：1）尚未部署生产，且登录后的 `/admin/data` 管理员与 403 非管理员界面需在部署或本地 OAuth 回调可用后实测；2）GA4 和 Google Ads 汇总数据无法排除测试账号（仅业务库与 Stripe 支持排除）；3）正式上线前需在 Vercel Production 同步配置 `ADMIN_ANALYTICS_EMAILS`、`ANALYTICS_EXCLUDED_EMAILS`、Google Ads/GA4 凭证，并在 GitHub Secrets 配置 `CRON_SECRET`。
+
+## Google Search Console 域名验证（2026-12-12）
+
+- `flownana.com` 域名资源已通过阿里云 DNS TXT 验证；保留该记录以维持验证状态，未改动原有解析记录。
+- Search Console 网址检查显示 `https://www.flownana.com/` 已被 Google 收录；新资源的效果与索引汇总仍在处理。
+- 线上 `/sitemap.xml` 和 `/robots.txt` 均返回 404；域名资源尚未提交站点地图，需后续评估并实现站点地图后再提交。验证与提交均不保证收录或排名。
 
 ## 静态资源压缩、强缓存、历史流懒加载与词典按需加载（2026-12-10，已上线）
 
@@ -350,8 +368,17 @@
 - 2026-12-10 移除旧测试站的 GA 衡量 ID、测试 GA 调试分支、Preview 测试支付入口、
   对应变量模板和测试站手册。GA4 仅在正式环境使用正式衡量 ID，浏览器校验两个正式域名；
   Stripe 账单仅走正式环境的 Live 路径。现有正式事件、结账开关和历史账单约束保持一致。
-  自动化测试使用本地隔离数据库和模拟传输验证正式规则。此次源码清理未发布。
+  自动化测试使用本地隔离数据库和模拟传输验证正式规则。
   常规测试 533 通过、19 跳过、0 失败；在 UTC 的临时 PostgreSQL 重放 20 个迁移，
   受影响的数据库测试 47 项全部通过。类型检查、lint（12 条既有警告）、设计检查和本地构建通过。
+- 2026-12-12 完成测试站专用源码清理。移除测试登录、测试账号自动建档与测试积分，所有环境使用 Google OAuth。
+  删除三个专用测试文件，保留通用回归测试及本机历史补丁。旧 Stripe Sandbox webhook 删除后回读返回 404，
+  两份本机环境文件已清理旧沙盒凭据和 Price 配置。旧 Google OAuth 回调复测已被拒绝。
+  正式站仍指向 `dpl_FcckDY7ztJMFL3HGMi3Jp3XW5bgD` / `df529a4`，其中 GA4 已使用正式环境限制；
+  本轮登录与 Stripe 源码清理仍在本地。按用户决定暂时保留 Vercel Preview/Development 的 12 条旧测试变量，回查确认全数在列。
+  本轮常规测试 532 通过、17 环境依赖跳过、0 失败；类型、lint（12 条既有警告）、设计检查和构建通过。
+  在 UTC 的临时 PostgreSQL 重放 20 个迁移并通过 47 项回归，归因对账查询的测试依赖数据库时区为 UTC。
+  本地桌面与手机视口验证了视频页登录弹窗，登录提供方接口仅返回 Google，且本地授权请求保留定价返回地址。
+  当前正式版 27 项匿名冒烟通过。真实 Google 登录、正式结账及 GA4 收件待手动验收。
 - 真实凭据只存获批准的 .env* / 平台变量，不写入代码或文档；早期 Git 旧凭据已轮换/撤销。
   GitHub 同步已恢复；临时日志和本机忽略目录不能作为远端备份。

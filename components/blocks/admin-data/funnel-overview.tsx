@@ -1,0 +1,8 @@
+import type { DashboardData } from "./types";
+import { displayDelta, displayMoney, displayNumber } from "./format";
+import { Card } from "@/components/ui/card";
+const labels = ["广告展示次数", "广告点击次数", "网站浏览人数", "新注册人数", "创作人数", "套餐曝光人数", "开始结账人数", "支付成功人数"];
+const sources: Record<string, string> = { google_ads: "Google Ads", ga4: "GA4", business: "业务数据库" };
+export function FunnelOverview({ data }: { data: DashboardData }) {
+ return <section aria-labelledby="funnel-title" className="space-y-4"><h2 id="funnel-title" className="text-xl font-semibold">转化漏斗</h2><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{data.funnel.map((step, index) => <Card key={step.key} className="min-w-0 space-y-2 p-4"><p className="text-sm text-muted-foreground">{index + 1}. {labels[index]}</p><p className="text-2xl font-semibold">{displayNumber(step.value)} <span className="text-sm font-normal">{index < 2 ? "次" : "人"}</span></p><p className="text-xs text-muted-foreground">{displayDelta(step.value, step.previousValue)} · {sources[step.source] ?? step.source}{step.status !== "ok" ? " · 降级" : ""}</p>{index === 2 && <p className="text-xs">会话：{displayNumber(data.reconciliation.sessions)}</p>}{index === 3 && <p className="text-xs">GA4 注册事件：{displayNumber(data.reconciliation.ga4Events?.sign_up)}</p>}{index === 4 && <p className="text-xs">图片 {data.business.imageCreators} 人 / {data.business.imageGenerations} 次 · 视频 {data.business.videoCreators} 人 / {data.business.videoGenerations} 次 · 提交 {data.business.submittedUsers} 人</p>}{index === 7 && <p className="break-words text-xs">Stripe 成功 {displayNumber(data.reconciliation.stripePayments)} 笔<br />实收：{displayMoney(data.reconciliation.revenue)}<br />退款：{displayMoney(data.reconciliation.refunds)}</p>}</Card>)}</div></section>;
+}

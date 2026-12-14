@@ -946,7 +946,7 @@ KIE 官方名称、所有参数及价格。本节覆盖第 6、18、21、22 节�
 - Google 登录完成后返回发起登录的同源页面。
 - 未登录或 Session 过期时，生成操作应发起登录，不得展示原始 API 401。
 - 创作页把 Session 加载中与未登录状态分开，刷新时不能闪烁为登出内容。
-- 只有非生产环境可以启用已批准的测试登录；生产环境必须禁用。
+- 所有环境的应用登录只提供 Google OAuth，同源返回规则适用于本地开发。
 
 ### 9.1 已确认：新注册用户赠送 10 积分（2026-10-27，已上线）
 
@@ -954,7 +954,7 @@ KIE 官方名称、所有参数及价格。本节覆盖第 6、18、21、22 节�
 生产迁移及部署。本聊天范围已于2026-10-27独立发布；发布与手测见SIGNUP-BONUS-RELEASE.md。
 
 - 仅规则上线后通过真实 Google 登录成功创建的新账号参与，单次赠送 10 积分。
-  已有账号不补发，再次登录不发；测试登录不参与，不影响独立测试积分配置。
+  已有账号不补发，再次登录不发。
 - 地区白名单：美国 US、日本 JP、韩国 KR、台湾 TW、德国 DE、法国 FR、英国 GB。
   使用新账号创建时平台可信的客户端 IP 与对应地区，不使用邮箱、界面语言、时区、
   浏览器自报地区或 Google 个人资料推断。其他地区、未知地区或无法可靠识别 IP 均不送。
@@ -976,7 +976,7 @@ KIE 官方名称、所有参数及价格。本节覆盖第 6、18、21、22 节�
   弹窗、套餐或购买规则，不改变媒体报价和已有赠送以外的积分来源。
 - 验收：七个允许地区与其他/未知地区、缺失/伪造来源、IPv4/IPv6 规范化、同 IP
   第一/第二人、不同 IP、72 小时前/恰好到期/之后、窗口内重复注册不延长、首人地区
-  不合格、并发注册、回调重试、老账号、删号后重注册、测试登录、统计拒绝、30 天
+  不合格、并发注册、回调重试、老账号、删号后重注册、统计拒绝、30 天
   过期及正常生成/失败退款。测试先用隔离数据库；真实平台 IP/地区、Google 注册往返、
   余额与首次生成另作手动验收，不用伪造请求替代正式来源验证。
 - 已知限制：共享公网 IP 的家庭/公司/校园可能只有一人获赠；VPN、代理、动态 IP
@@ -1248,7 +1248,7 @@ Preview 测试结账；清理共用主库的测试账单关联，真实用户已
    - 当图片或视频上游调用返回 402 / 余额不足错误时立即异步触发告警（不阻塞用户请求），并在定时巡检检测到余额低于阈值或恢复至阈值以上时分别发送告警与恢复通知，使用 `AnalyticsMonitorState` 记录租约与冷却时间（默认 30 分钟）防止重复刷屏。
 4. **全量任务诊断日志与本地只读导出工具**：
    - 在 `Generation` 表新增后端专用诊断字段：`errorCode`、`providerErrorCode`、`providerHttpStatus`、`rawError`（截断至 2000 字符并脱敏任何 Bearer Token / API Key）。
-   - 不向普通终端用户接口（`/api/generate`、`/api/veo/generate`、`/api/creations`）泄露原始 Provider 报错或 HTTP 状态；不新增站内管理页面。
+   - 不向普通终端用户接口（`/api/generate`、`/api/veo/generate`、`/api/creations`）泄露原始 Provider 报错或 HTTP 状态；生成诊断不新增站内管理页面（已批准的内部获客与付费看板见第 23 节）。
    - 提供本地只读查询/导出脚本（`scripts/export-generations.mjs` / `npm run ops:generations`），支持按时间、状态、媒体类型、用户筛选并导出完整提交记录（时间、用户、广告系列、Prompt、输入素材、输出成片、状态、脱敏错误与原始失败诊断）。
 5. **积分不足自动弹出 Pricing 弹窗与全局后台超时回收**：
    - 当已登录用户在直接图片生成、直接视频生成或 Agent 确认报价时遇到 `402` / `insufficient_credits`（包含 Agent 服务端余额不足从 400 统一为 402），保留现有失败提示与草稿/保存报价，并自动打开现有 Pricing 套餐弹窗；支持关闭后再次触发与重新打开。
@@ -1559,31 +1559,12 @@ settings 普通文字按钮，没有隐私悬浮入口；本浏览器已有登�
   一致性通过；GA 报表联结、真实业务链路和上线验收仍待完成。网站采集
   策略仍留待确认。
 
-### 2026-10-05：独立测试站部署（已下线，历史记录）
+### 2026-12-10：独立测试站退役
 
-2026-11-29 用户确认停用旧固定测试站。后续如需部署独立测试站，按新需求单独确认。
-
-用户要求先搭 Vercel 测试站，再部署本次 GA 和支付配置。本条更新此前所有
-Preview 禁止测试支付的规则，仅为新建独立测试数据库的 Preview 开放例外。
-
-- 使用现有 flownana 项目的 Preview 与固定测试网址；不发布 Production、不
-  修改正式域名、正式库或 Live Stripe 配置，不新增收费资源或升级套餐。
-- 在现有 Free 组织建立独立免费测试数据库（创建前核对组织与实际 $0 报价），
-  初始化结构与测试数据，不复制正式用户、账单、订阅或积分。数据库价格
-  允许列表仅在测试库绑定六个已核验的 Stripe 测试 Price。
-- Preview 测试支付须显式启用、使用测试密钥，并校验 DATABASE_URL 确实
-  指向新测试项目且不是正式项目。Checkout、升级、Portal、返回核验、
-  Webhook、权益同步与年付补偿共用该条件；Preview 拒绝 Live 事件。
-  未满足隔离条件的本地/旧 Preview 继续禁止测试账单写入。
-- 测试 GA 只绑定 G-RP4MTRCXT0 与现有测试服务端密钥；测试功能开关可启用，
-  访客采集采用上方已确认地域策略，保留历史拒绝和撤回；正式政策发布仍需
-  另行授权。六事件含义与去重规则保持不变。
-- 测试身份默认不开放免登录账号；复用已授权的 Google 登录配置和测试回调，
-  不改正式回调。存储写入须隔离，避免与正式素材共用删除/清理范围。
-- 验收：Preview READY、固定网址可访问，数据库与 GA 指向测试资源；真实
-  测试 Checkout 可创建、测试 Webhook 验签并入测试库、重复处理不发重复权益；
-  GA Test 收件/金额核对。正式部署 ID、域名和资源保持原状。未实际运行
-  的 Google 登录、付款或生成步骤明确列为待手测。
+固定测试站已下线，用户确认移除仓库里的旧站专用代码和配置。GA4 只允许正式
+部署使用正式衡量 ID，浏览器只在两个正式域名启用标签。Stripe 只在正式环境处理
+Live 账单，新建 Checkout 仍须通过线上开关。六个 GA4 事件及正式支付规则沿用
+现有契约。自动化测试使用隔离数据和模拟传输验证正式规则。
 
 ### 切换前现行事件契约
 
@@ -2296,3 +2277,43 @@ Wan 带参考视频最长 15 秒等限制在选中模型的参数区提示，简
    真实付费测试或部署。所有待核对模型能力差异在开发前报告。
 
 2026-09-14 UI补充：统一素材入口菜单移除底部数量和大小说明，所有输入限制与超限错误提示保持。
+
+## 23. 内部获客与付费看板（`/admin/data`，2026-12-12 已批准 V1 精简版本地开发）
+
+为替代 Looker Studio 混表方案，在 Flownana 站内增加仅限授权运营账号访问的只读获客与付费看板（本地开发与验证阶段，未授权生产数据库迁移及生产部署）。
+
+### 23.1 入口与权限边界
+
+- 固定路由：`/admin/data`，设置 `robots: noindex, nofollow`，不进入多语言路由前缀重写。
+- 认证与授权：复用现有 NextAuth Google 登录；服务端强制校验 `session.user.emailVerified === true` 且邮箱命中服务端环境变量 `ADMIN_ANALYTICS_EMAILS`（不写入代码或文档）。未登录返回 401/登录引导，非白名单账号返回 403 且不泄露任何业务或汇总数据。
+- 数据接口：`GET /api/admin/data`（仅管理员 Session 可访问，`Cache-Control: private, no-store`）；`POST /api/admin/data/sync`（管理员 Session 或 `Authorization: Bearer ${CRON_SECRET}` 可触发）。
+- 内部测试/自付账号排除：通过服务端环境变量 `ANALYTICS_EXCLUDED_EMAILS` 与 `ANALYTICS_EXCLUDED_USER_IDS` 配置；看板默认排除这些账号，并支持切换“含测试账号”对照。
+
+### 23.2 时间口径与 8 步转化漏斗
+
+- 日历与时区：统一按 `America/Los_Angeles` 完整日历日计算；默认展示最近 7 个完整日，支持 7 天、30 天与自定义日期区间，并对比前一个等长完整区间；支持按广告系列筛选。
+- 转化阶段与口径（GA4 会话归因与 Supabase 首次注册归因并列标注，不强行计算跨来源逐人转化率）：
+  1. **广告展示次数**：Google Ads 正式账号按日与系列 ID 采集 `impressions`。
+  2. **广告点击次数**：Google Ads 正式账号按日与系列 ID 采集 `clicks`（含微单位花费与币种）。
+  3. **网站浏览人数**：GA4 属性区间去重 `activeUsers`（并列展示 `sessions`）。
+  4. **新注册人数**：Supabase `User.createdAt` 新账号数（按 `SignupCampaign` 中 `environment = 'production'` 归属注册系列，保留未知归因；并列 GA4 `sign_up` 人数/事件数与已有账号登录说明）。
+  5. **创作人数**：Supabase `Generation` 中 `status = 'completed' AND type IN ('image', 'video')` 去重 `userId`，分列图片与视频任务数/人数及总去重人数，并列提交生成人数与 GA4 `generation_completed`。
+  6. **套餐曝光人数**：GA4 区间去重 `activeUsers`（`eventName = 'pricing_view'`）。
+  7. **开始结账人数**：Supabase `CheckoutReservation`（`stripeSessionId IS NOT NULL`）与 `LegacyCheckout` 去重 `userId`，并列 GA4 `begin_checkout`。
+  8. **支付成功人数与 Stripe 实收**：Stripe 正式账户成功收款笔数与金额（按原币种展示），退款按退款发生日单列；按已关联 `User.stripeCustomerId` → `SignupCampaign` 归属注册系列，未知归属保留在全站与待归因中，并列站内 `AnalyticsReport`（`purchase`）与 GA4 `purchase` 对账。
+
+### 23.3 私有数据表、同步与降级规则
+
+- 在现有 `public` schema 新增 5 张受 RLS 保护的表（仅 `flownana_app` 拥有读写策略，`anon`/`authenticated`/`service_role` 零权限）：
+  - `MarketingGoogleAdsDaily`、`MarketingGa4SessionDaily`、`MarketingGa4EventDaily`、`MarketingStripePaymentDaily`、`MarketingSyncRun`。
+- GA4 区间去重人数：看数时由服务端按所选区间实时查询 GA4 Data API（带短缓存），绝不将日表 `activeUsers` 直接跨日相加；若实时接口不可用或超时，界面明确提示降级状态。
+- 同步与调度：Google Ads（REST `googleAds:searchStream`，Standard Developer Token）、GA4（Service Account Data API）与 Stripe 每日通过独立 GitHub Actions Cron（UTC 09:00）回刷最近 7 个完整日，并支持手动按日期重跑；不占用 `vercel.json` 两条 Hobby Cron 名额。单源失败保留最后一次成功数据并在状态栏标明异常。
+
+### 23.4 精简版界面与验收边界
+
+- 页面结构（遵循 `docs/DESIGN.md` Runway × Flownana 语义化 Token 与响应式规范）：顶部控制栏（日期范围、系列筛选、排除测试账号开关、四源同步状态与覆盖日、管理员手动同步按钮）→ 8 步转化漏斗指标卡 → 1 张精简每日核心趋势图 → 1 张分系列对账明细表（区分 `0`、未知归因与缺数）。
+- 验收要求：
+  1. 未登录与非白名单账号访问 `/admin/data` 与 `/api/admin/data` 均被拒绝且无数据泄露；`POST /api/admin/data/sync` 校验 Session 或 `CRON_SECRET`。
+  2. 单元测试覆盖权限拦截、洛杉矶时区与夏令时边界、Ads/GA4/Stripe 同步幂等与失败保留、GA4 区间去重与降级、业务库去重与排除测试账号逻辑。
+  3. 桌面 1440px 与手机 390px 检查无横向溢出与控制台报错，通过 `tsc`、`test`、`lint`、`design:check` 与 `build`。
+  4. 真实四源凭证接入、单日对账、正式库迁移与生产部署须另行获得明确授权。
