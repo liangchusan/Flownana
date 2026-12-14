@@ -9,12 +9,12 @@
 - flownana.com 权威 DNS 已切换至 bella.ns.cloudflare.com、guss.ns.cloudflare.com，注册局与 Google 公共 DNS 已确认。13 条业务记录均仅 DNS，TTL 自动。保留 Vercel 直连、阿里邮箱及 Google 验证。原阿里云解析未删除（dns23.hichina.com、dns24.hichina.com）。
 - 切换后生产冒烟 28 项通过，未实测邮件收发、真实登录和交易。Cloudflare 域名已激活。12 月 13 日已提交 Cloudflare Registrar 转入（结账显示 USD 11.17，保留默认自动续费），阿里云已收到请求，Verisign RDAP 显示 pending transfer，NS 不变。普通转移处理中，勿重复提交。完成后核实注册商、自动续费、账单及到期日是否由 2027-12-30 延至 2028-12-30。
 
-## 内部获客看板本地实现与四源联调（2026-12-14，未部署生产）
+## 内部获客看板上线与四源联调（2026-12-14，已上线）
 
-- 本地已实现 5 张聚合表、`lib/admin-data/` 同步与查询模块、`GET /api/admin/data`、`POST /api/admin/data/sync`、`/admin/data` 页面及 `.github/workflows/marketing-sync.yml`；经用户授权已在正式库（`kbpmirqktzxlpkfeuhtn`）应用 `20261212133000_marketing_analytics_dashboard` 迁移并核对 5 张表 RLS 与 `flownana_app` 权限（通过 Supabase MCP 执行，`_prisma_migrations` 无该条记录）。
-- 本地 `.env.local` 已配置真实凭证并完成近 7 个完整日（LA `2026-12-07`–`2026-12-13`）全量同步与修复：1）`google-auth.ts` 优先使用 `GA4_CLIENT_ID` / `GOOGLE_ADS_CLIENT_ID` 避免误用 NextAuth 客户端；2）`ga4.ts` 写入前按维度合并同日同渠道同 `campaignKey` 的多行名称；3）`stripe.ts` 改用 `autoPagingEach` 并兼容受限密钥无 `Account:Read` 权限回退；4）`query.ts` 将泛型 `sum` 改为函数声明以兼容 JSX 测试加载器。实测三源全部 `success`（Ads 20 行 / 1,954 展示 / 212 点击 / US\$186.70；GA4 85 行 / 249 会话；Stripe 1 行 US\$16.00 并正确标记 `excludedAccount=true`）。
-- 本地验证：`npx tsc --noEmit`、`npm run test`（566 项：549 通过 / 17 跳过 / 0 失败）、`npm run lint`（0 错误 / 12 既有警告）、`npm run design:check`、`npm run build` 均已通过；内置浏览器于 `1440px` 与 `390px` 验收 `/admin/data` 未登录引导页无横向溢出与控制台报错。
-- 剩余待办与风险：1）尚未部署生产，且登录后的 `/admin/data` 管理员与 403 非管理员界面需在部署或本地 OAuth 回调可用后实测；2）GA4 和 Google Ads 汇总数据无法排除测试账号（仅业务库与 Stripe 支持排除）；3）正式上线前需在 Vercel Production 同步配置 `ADMIN_ANALYTICS_EMAILS`、`ANALYTICS_EXCLUDED_EMAILS`、Google Ads/GA4 凭证，并在 GitHub Secrets 配置 `CRON_SECRET`。
+- 已实现 5 张聚合表、`lib/admin-data/` 同步与查询模块、`GET /api/admin/data`、`POST /api/admin/data/sync`、`/admin/data` 页面及 `.github/workflows/marketing-sync.yml`；经用户授权已在正式库（`kbpmirqktzxlpkfeuhtn`）应用 `20261212133000_marketing_analytics_dashboard` 迁移并核对 5 张表 RLS 与 `flownana_app` 权限（通过 Supabase MCP 执行，`_prisma_migrations` 无该条记录）。
+- 本地 `.env.local` 与 Vercel Production 已配置真实凭证（`ADMIN_ANALYTICS_EMAILS`、`ANALYTICS_EXCLUDED_EMAILS`、Google Ads/GA4 凭证及 `CRON_SECRET`），GitHub Secrets 已配置 `CRON_SECRET`；`google-auth.ts`、`ga4.ts`、`stripe.ts`、`query.ts` 已在四源联调后加固，实测三源全部 `success`（Ads 20 行 / 1,954 展示 / 212 点击 / US\$186.70；GA4 85 行 / 249 会话；Stripe 1 行 US\$16.00 并正确标记 `excludedAccount=true`）。
+- 校验与部署：`npx tsc --noEmit`、`npm run test`（566 项：549 通过 / 17 跳过 / 0 失败）、`npm run lint`（0 错误 / 12 既有警告）、`npm run design:check`、`npm run build` 均已通过；提交 `6cef675` 已推送并部署至 Vercel Production（`www.flownana.com`），`npm run smoke:prod` 28 项通过。
+- 剩余待办与风险：1）登录后的 `/admin/data` 管理员与 403 非管理员界面需由管理员在正式站实测；2）GA4 和 Google Ads 汇总数据无法排除测试账号（仅业务库与 Stripe 支持排除）。
 
 ## Google Search Console 域名验证（2026-12-12）
 
