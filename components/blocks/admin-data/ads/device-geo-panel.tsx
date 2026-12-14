@@ -1,0 +1,4 @@
+import type { AdsData } from "../types";
+import { Panel, Metric, DataTable } from "../shared";
+import { formatNumber, formatUsd } from "../format";
+export function DeviceGeoPanel({data}:{data:AdsData}) { return <div className="grid min-w-0 gap-4 lg:grid-cols-2"><Panel title="设备对比"><div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{data.devices.filter(x=>x.device!=="OTHER").map(x=><Metric key={x.device} label={x.device} value={formatNumber(x.clicks)} note={`点击 · ${formatUsd(x.costUsd)} · ${formatNumber(x.sessions)} 会话`}/>)}</div></Panel><Panel title="国家 / 地区"><DataTable rows={data.countries as unknown as Record<string,unknown>[]} columns={[{key:"country",label:"国家"},{key:"sessions",label:"会话",render:v=>formatNumber(v as number)},{key:"ineligibleBonusCount",label:"不符合注册奖励",render:v=>formatNumber(v as number)}]}/></Panel></div>; }

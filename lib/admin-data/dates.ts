@@ -32,6 +32,10 @@ export function previousEqualRange(startDate: string, endDate: string) {
   if (end < start || end - start > 3660) throw new RangeError("Invalid date range");
   return { startDate: dateString(start - (end - start + 1)), endDate: dateString(start - 1) };
 }
+export function addDaysToDateString(dateStr: string, offsetDays: number): string {
+  if (!Number.isInteger(offsetDays)) throw new RangeError("Invalid day offset");
+  return dateString(dayNumber(dateStr) + offsetDays);
+}
 function midnightUtc(day: number): Date {
   // LA midnight always falls between 07:00 and 08:00 UTC on the same date.
   const target = dateString(day);

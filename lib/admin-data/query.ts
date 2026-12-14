@@ -11,9 +11,11 @@ import {
   previousEqualRange,
 } from "./dates.ts";
 import { fetchGa4RangeUsers } from "./ga4.ts";
+import { SUCCESS_GENERATION_STATUS } from "./query-shared.ts";
 
 type Range = { startDate: string; endDate: string };
 type Options = Range & { campaignId?: string; excludeTestAccounts: boolean };
+export type DashboardOptions = Options & { market?: string; tab?: "overview" | "ads" | "product" | "revenue"; preset?: "7" | "14" | "30" };
 type Identity = { userId: string };
 export function dedupeUsers(...groups: Identity[][]) {
   return [...new Set(groups.flat().map((row) => row.userId))];
@@ -125,7 +127,7 @@ async function business(range: Range, excluded: string[]) {
         where: {
           createdAt: date,
           userId,
-          status: "completed",
+          status: SUCCESS_GENERATION_STATUS,
           type: { in: ["image", "video"] },
         },
         _count: { _all: true },
@@ -539,7 +541,7 @@ export async function getDashboardData(options: Options) {
             where: {
               createdAt,
               userId,
-              status: "completed",
+              status: SUCCESS_GENERATION_STATUS,
               type: { in: ["image", "video"] },
             },
           }),
@@ -643,4 +645,13 @@ export async function getDashboardData(options: Options) {
         : null,
     },
   };
+}
+
+export async function getAdminDataByTab(options: DashboardOptions) {
+  switch (options.tab ?? "overview") {
+    case "ads": return (await import("./query-ads.ts")).getAdsData(options);
+    case "product": return (await import("./query-product.ts")).getProductData(options);
+    case "revenue": return (await import("./query-revenue.ts")).getRevenueData(options);
+    default: return (await import("./query-overview.ts")).getOverviewData(options);
+  }
 }

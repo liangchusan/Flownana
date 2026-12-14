@@ -1,11 +1,11 @@
-export function displayNumber(value: number | null | undefined) { return value == null ? "暂无数据" : new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 }).format(value); }
-export function displayDelta(value: number | null, previous: number | null) {
-  if (value == null || previous == null || previous === 0) return "环比暂无数据";
-  const delta = (value - previous) / previous * 100;
-  return `环比 ${delta > 0 ? "+" : ""}${delta.toFixed(1)}%`;
-}
-export function displayMoney(rows: { currency: string; amountMinor: string }[] | null) {
-  if (rows === null) return "暂无数据";
-  if (!rows.length) return "无记录";
-  return rows.map(row => `${row.currency.toUpperCase()} ${row.amountMinor} 最小货币单位`).join("、");
-}
+export function formatNumber(value: number | null | undefined, digits = 1) { return value == null || !Number.isFinite(value) ? "暂无数据" : new Intl.NumberFormat("zh-CN", { maximumFractionDigits: digits }).format(value); }
+export function formatUsd(value: number | null | undefined) { return value == null ? "暂无数据" : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(value); }
+export function formatMoneyByCurrency(value: number | null | undefined, currency = "USD") { return value == null ? "暂无数据" : new Intl.NumberFormat("zh-CN", { style: "currency", currency: currency.toUpperCase(), maximumFractionDigits: 2 }).format(value); }
+export function formatPercent(value: number | null | undefined) { return value == null ? "暂无数据" : `${(value * 100).toFixed(1)}%`; }
+export function formatDelta(value: number | null | undefined) { if (value == null) return { label: "环比暂无", className: "text-muted-foreground" }; return { label: `环比 ${value > 0 ? "+" : ""}${(value * 100).toFixed(1)}%`, className: value > 0 ? "text-success" : value < 0 ? "text-destructive" : "text-muted-foreground" }; }
+export function formatDurationSec(value: number | null | undefined) { if (value == null) return "暂无数据"; return value >= 60 ? `${Math.floor(value / 60)}分 ${Math.round(value % 60)}秒` : `${value.toFixed(1)}秒`; }
+export function formatDateTimeLA(value: string | Date | null | undefined) { return value ? new Intl.DateTimeFormat("zh-CN", { timeZone: "America/Los_Angeles", dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : "暂无"; }
+export function isVideoUrl(value: string) { return /\.(mp4|webm|mov|m4v)(?:$|[?#])/i.test(value); }
+export const displayNumber = formatNumber;
+export function displayDelta(value: number | null, previous: number | null) { if (value == null || previous == null || previous === 0) return "环比暂无数据"; return `环比 ${value > previous ? "+" : ""}${(((value - previous) / previous) * 100).toFixed(1)}%`; }
+export function displayMoney(rows: { currency: string; amountMinor: string }[] | null) { if (rows === null) return "暂无数据"; if (!rows.length) return "无记录"; return rows.map(row => `${row.currency.toUpperCase()} ${row.amountMinor} 最小货币单位`).join("、"); }

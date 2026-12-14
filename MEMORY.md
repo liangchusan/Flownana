@@ -9,12 +9,15 @@
 - flownana.com 权威 DNS 已切换至 bella.ns.cloudflare.com、guss.ns.cloudflare.com，注册局与 Google 公共 DNS 已确认。13 条业务记录均仅 DNS，TTL 自动。保留 Vercel 直连、阿里邮箱及 Google 验证。原阿里云解析未删除（dns23.hichina.com、dns24.hichina.com）。
 - 切换后生产冒烟 28 项通过，未实测邮件收发、真实登录和交易。Cloudflare 域名已激活。12 月 13 日已提交 Cloudflare Registrar 转入（结账显示 USD 11.17，保留默认自动续费），阿里云已收到请求，Verisign RDAP 显示 pending transfer，NS 不变。普通转移处理中，勿重复提交。完成后核实注册商、自动续费、账单及到期日是否由 2027-12-30 延至 2028-12-30。
 
-## 内部获客看板上线与四源联调（2026-12-14，已上线）
+## 内部获客看板上线与 V2 决策后台发布（2026-12-14，已上线）
 
-- 已实现 5 张聚合表、`lib/admin-data/` 同步与查询模块、`GET /api/admin/data`、`POST /api/admin/data/sync`、`/admin/data` 页面及 `.github/workflows/marketing-sync.yml`；经用户授权已在正式库（`kbpmirqktzxlpkfeuhtn`）应用 `20261212133000_marketing_analytics_dashboard` 迁移并核对 5 张表 RLS 与 `flownana_app` 权限，且已通过 `prisma migrate resolve --applied` 补记 `_prisma_migrations`（`prisma migrate status` 显示 21 项迁移已同步）。
-- 本地 `.env.local` 与 Vercel Production 已配置真实凭证（`ADMIN_ANALYTICS_EMAILS`、`ANALYTICS_EXCLUDED_EMAILS`、Google Ads/GA4 凭证及 `CRON_SECRET`），GitHub Secrets 已配置 `CRON_SECRET`；`google-auth.ts`、`ga4.ts`、`stripe.ts`、`query.ts` 已在四源联调后加固，实测三源全部 `success`（Ads 20 行 / 1,954 展示 / 212 点击 / US\$186.70；GA4 85 行 / 249 会话；Stripe 1 行 US\$16.00 并正确标记 `excludedAccount=true`）。
-- 校验与部署：`npx tsc --noEmit`、`npm run test`（566 项：549 通过 / 17 跳过 / 0 失败）、`npm run lint`（0 错误 / 12 既有警告）、`npm run design:check`、`npm run build` 均已通过；提交 `6cef675` 已推送并部署至 Vercel Production（`www.flownana.com`），`npm run smoke:prod` 28 项通过。
-- 剩余待办与风险：1）登录后的 `/admin/data` 管理员与 403 非管理员界面需由管理员在正式站实测；2）GA4 和 Google Ads 汇总数据无法排除测试账号（仅业务库与 Stripe 支持排除）。
+- **V1（已上线）**：已实现 5 张聚合表、同步与查询模块、`/admin/data` 页面及 `.github/workflows/marketing-sync.yml`；已部署至 Vercel Production（`www.flownana.com`），`npm run smoke:prod` 28 项通过。
+- **V2 决策后台（已部署生产）**：
+  - 同步更新 `docs/PRODUCT.md` §23，并在正式库（`kbpmirqktzxlpkfeuhtn`）应用 `20261214120000_marketing_analytics_v2` 迁移（2 表扩列、4 张新表含全套 RLS、3 条业务只读索引），已通过 `prisma migrate resolve --applied` 对齐 `_prisma_migrations`（22 项迁移全部同步）。
+  - 修复 V1 `Generation.status` 口径 Bug（由 `'completed'` 修正为 `'success'`，并将提交与成功拆分为独立漏斗阶段）。
+  - 升级三源同步（Ads 3 路并行含设备与搜索词哈希、GA4 `batchRunReports` 含落地页/设备/国家、Stripe 含失败码与单笔明细双写）及 5 个按 Tab 懒加载查询模块（`overview`/`ads`/`product`/`revenue` + 管理员全量用户旅程 `journeys`）。
+  - 重构 `/admin/data` 前端为全局控制栏 + 同步状态抽屉 + 4 个决策 Tab 工作台，已通过 `npx tsc --noEmit`、`npm run test`（573 项：556 通过 / 17 跳过 / 0 失败）、`npm run lint`（0 错误 / 13 警告）、`npm run design:check`、`npm run build`。
+- **剩余已知限制**：GA4 与 Google Ads 官方汇总接口无法按测试账号排除（仅业务库与 Stripe 交易支持排除）。
 
 ## Google Search Console 域名验证（2026-12-12）
 

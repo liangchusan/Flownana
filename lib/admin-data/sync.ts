@@ -12,21 +12,21 @@ export async function syncMarketingData(options: { sources?: Source[]; days?: nu
   enumerateDays(range.startDate, range.endDate);
   const sources = [...new Set(options.sources ?? ["google_ads", "ga4", "stripe"] as Source[])];
   if (sources.some(source => !Object.hasOwn(handlers, source))) throw new Error("Invalid source");
-  const results = [];
-  for (const source of sources) {
+  const results = await Promise.all(sources.map(async source => {
     const run = await prisma.marketingSyncRun.create({ data: { source, status: "running", windowStart: range.startDate, windowEnd: range.endDate } });
     try {
-      let result: Awaited<ReturnType<typeof syncGa4>> | undefined;
+      let result: { rowCount: number; coveredDates: string[]; warnings?: string[] } | undefined;
       for (let attempt = 0; attempt < 2; attempt++) {
         try { result = await handlers[source](range); break; } catch { if (attempt === 1) throw new Error("Source sync failed"); }
       }
       if (!result) throw new Error("Source sync failed");
-      await prisma.marketingSyncRun.update({ where: { id: run.id }, data: { status: "success", rowCount: result.rowCount, coveredDates: result.coveredDates, finishedAt: new Date() } });
-      results.push({ source, status: "success" as const, ...result });
+      const errorSummary = result.warnings?.length ? result.warnings.join("; ").slice(0, 500) : null;
+      await prisma.marketingSyncRun.update({ where: { id: run.id }, data: { status: "success", rowCount: result.rowCount, coveredDates: result.coveredDates, errorSummary, finishedAt: new Date() } });
+      return { source, status: "success" as const, ...result };
     } catch {
       await prisma.marketingSyncRun.update({ where: { id: run.id }, data: { status: "failed", errorSummary: "Source sync failed", finishedAt: new Date() } });
-      results.push({ source, status: "failed" as const, errorSummary: "Source sync failed" });
+      return { source, status: "failed" as const, errorSummary: "Source sync failed" };
     }
-  }
+  }));
   return results;
 }

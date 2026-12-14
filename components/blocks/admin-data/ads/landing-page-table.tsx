@@ -1,0 +1,4 @@
+import type { AdsData } from "../types";
+import { Panel, DataTable } from "../shared";
+import { formatDurationSec, formatNumber, formatPercent } from "../format";
+export function LandingPageTable({data}:{data:AdsData}) { return <Panel title="落地页 × 渠道"><DataTable rows={data.landingPages as unknown as Record<string,unknown>[]} columns={[{key:"landingPage",label:"落地页"},{key:"channelGroup",label:"渠道"},{key:"activeUsers",label:"独立访客",render:v=>formatNumber(v as number)},{key:"sessions",label:"会话",render:v=>formatNumber(v as number)},{key:"engagementRate",label:"互动率",render:v=>formatPercent(v as number)},{key:"avgDurationSec",label:"平均停留",render:v=>formatDurationSec(v as number)},{key:"signUpEvents",label:"注册",render:v=>formatNumber(v as number)},{key:"pricingViewEvents",label:"套餐曝光",render:v=>formatNumber(v as number)},{key:"beginCheckoutEvents",label:"开始结账",render:v=>formatNumber(v as number)}]}/></Panel>; }

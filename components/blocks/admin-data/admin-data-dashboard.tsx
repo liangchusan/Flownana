@@ -1,242 +1,48 @@
 "use client";
-import { useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Activity, ChevronDown, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { FunnelOverview } from "./funnel-overview";
-import { DailyTrendChart } from "./daily-trend-chart";
-import { CampaignTable } from "./campaign-table";
-import type { DashboardData } from "./types";
+import { AlertBanner } from "./overview/alert-banner";
+import { KpiStrip } from "./overview/kpi-strip";
+import { FunnelStepper } from "./overview/funnel-stepper";
+import { DailyTrendChart } from "./overview/daily-trend-chart";
+import { CampaignMatrix } from "./ads/campaign-matrix";
+import { SearchTermTable } from "./ads/search-term-table";
+import { LandingPageTable } from "./ads/landing-page-table";
+import { DeviceGeoPanel } from "./ads/device-geo-panel";
+import { CohortCreditPanel } from "./product/cohort-credit-panel";
+import { ModelErrorPanel } from "./product/model-error-panel";
+import { RetentionPanel } from "./product/retention-panel";
+import { UserJourneyPanel } from "./product/user-journey-panel";
+import { RevenueKpis } from "./revenue/revenue-kpis";
+import { PlanMixPanel } from "./revenue/plan-mix-panel";
+import { CheckoutDiagnostics } from "./revenue/checkout-diagnostics";
+import { TransactionsTable } from "./revenue/transactions-table";
+import { SyncStatusDrawer } from "./sync-status-drawer";
+import type { AdminDataTab, DashboardPayload, JourneySegment, OverviewData, AdsData, ProductData, RevenueData } from "./types";
+import type { DashboardOptions } from "@/lib/admin-data/query";
 
-const sourceLabels: Record<string, string> = {
-  google_ads: "Google Ads",
-  ga4: "GA4",
-  stripe: "Stripe",
-};
-export function AdminDataDashboard({
-  initialData,
-}: {
-  initialData: DashboardData;
-}) {
-  const [data, setData] = useState(initialData);
-  const [start, setStart] = useState(initialData.range.startDate),
-    [end, setEnd] = useState(initialData.range.endDate);
-  const [campaign, setCampaign] = useState(""),
-    [exclude, setExclude] = useState(initialData.excludeTestAccounts);
-  const [options, setOptions] = useState(initialData.campaigns);
-  const [loading, setLoading] = useState(false),
-    [error, setError] = useState("");
-  const requestId = useRef(0);
-  async function load(params: URLSearchParams) {
-    const id = ++requestId.current;
-    setLoading(true);
-    setError("");
-    try {
-      const response = await fetch(`/api/admin/data?${params}`, {
-        cache: "no-store",
-      });
-      if (!response.ok) throw new Error();
-      const result: DashboardData = await response.json();
-      if (id !== requestId.current) return;
-      setData(result);
-      setStart(result.range.startDate);
-      setEnd(result.range.endDate);
-      if (!result.campaignId) setOptions(result.campaigns);
-    } catch {
-      if (id === requestId.current)
-        setError("数据加载失败，请检查日期范围或登录状态后重试。");
-    } finally {
-      if (id === requestId.current) setLoading(false);
-    }
-  }
-  function params(nextCampaign = campaign, nextExclude = exclude) {
-    const p = new URLSearchParams({
-      startDate: start,
-      endDate: end,
-      excludeTest: String(nextExclude),
-    });
-    if (nextCampaign) p.set("campaignId", nextCampaign);
-    return p;
-  }
-  function preset(days: string) {
-    const p = new URLSearchParams({
-      preset: days,
-      excludeTest: String(exclude),
-    });
-    if (campaign) p.set("campaignId", campaign);
-    void load(p);
-  }
-  async function sync() {
-    setLoading(true);
-    setError("");
-    try {
-      const response = await fetch("/api/admin/data/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ days: 7 }),
-      });
-      if (!response.ok) {
-        await load(params());
-        setError("部分或全部数据源同步失败，请查看来源状态。");
-        return;
-      }
-      await load(params());
-    } catch {
-      setError("同步请求失败，请重试。");
-      setLoading(false);
-    }
-  }
-  return (
-    <main className="mx-auto w-full max-w-screen-2xl space-y-6 px-4 py-6 sm:px-6">
-      <header className="space-y-2">
-        <p className="text-sm font-medium text-muted-foreground">
-          FL / 内部数据
-        </p>
-        <h1 className="text-3xl font-semibold tracking-tight">
-          获客与付费看板
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          洛杉矶时间 · 完整日 · 对比前一等长周期
-        </p>
-      </header>
-      <Card className="space-y-5 p-4 sm:p-5">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              disabled={loading}
-              onClick={() => preset("7")}
-            >
-              7天
-            </Button>
-            <Button
-              variant="outline"
-              disabled={loading}
-              onClick={() => preset("30")}
-            >
-              30天
-            </Button>
-          </div>
-          <label className="min-w-0 flex-1 text-xs font-medium sm:flex-none">
-            开始日期
-            <Input
-              type="date"
-              value={start}
-              onChange={(e) => setStart(e.target.value)}
-            />
-          </label>
-          <label className="min-w-0 flex-1 text-xs font-medium sm:flex-none">
-            结束日期
-            <Input
-              type="date"
-              value={end}
-              onChange={(e) => setEnd(e.target.value)}
-            />
-          </label>
-          <Button
-            variant="outline"
-            disabled={loading}
-            onClick={() => void load(params())}
-          >
-            应用日期
-          </Button>
-          <label className="w-full text-xs font-medium sm:w-auto">
-            广告系列
-            <select
-              value={campaign}
-              onChange={(e) => {
-                setCampaign(e.target.value);
-                void load(params(e.target.value));
-              }}
-              disabled={loading}
-              className="mt-1 block h-10 w-full max-w-full rounded-ui border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value="">全部系列</option>
-              {options.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.id === "__unattributed__"
-                    ? "未归因"
-                    : row.id === "__missing_campaign_id__"
-                      ? "缺少系列 ID"
-                      : row.name || row.id}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex min-h-10 items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={exclude}
-              disabled={loading}
-              onChange={(e) => {
-                setExclude(e.target.checked);
-                void load(params(campaign, e.target.checked));
-              }}
-            />
-            排除测试账号
-          </label>
-          <Button disabled={loading} onClick={() => void sync()}>
-            <RefreshCw className="mr-2 h-4 w-4" />
-            同步近 7 天
-          </Button>
-        </div>
-        <div className="grid gap-2 sm:grid-cols-3">
-          {Object.entries(data.sources).map(([key, source]) => {
-            const run = source.latestRun;
-            const success = run?.status === "success";
-            return (
-              <div
-                key={key}
-                className="rounded-ui border border-border bg-surface-soft p-3 text-xs"
-              >
-                <p className="font-semibold">
-                  {sourceLabels[key]} ·{" "}
-                  {run ? (success ? "正常" : "异常 / 降级") : "尚未同步"}
-                </p>
-                <p className="mt-1">
-                  最近成功：
-                  {source.lastSuccessAt
-                    ? new Date(source.lastSuccessAt).toLocaleString("zh-CN", {
-                        timeZone: "America/Los_Angeles",
-                      })
-                    : "暂无"}
-                </p>
-                <p>
-                  最近一次{run?.status === "failed" ? "失败" : "运行"}：
-                  {run
-                    ? `${run.finishedAt ? new Date(run.finishedAt).toLocaleString("zh-CN", { timeZone: "America/Los_Angeles" }) : "进行中"} · ${run.status}${run.errorSummary ? ` · ${run.errorSummary}` : ""}`
-                    : "暂无"}
-                </p>
-                <p>
-                  最近运行覆盖日期：
-                  {run?.coveredDates?.length
-                    ? [...run.coveredDates].sort().join("、")
-                    : "暂无数据"}
-                </p>
-                <p>
-                  当前区间：
-                  {source.coverage.current ? "已覆盖" : "覆盖不完整 / 降级"}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-        <p className="text-xs text-muted-foreground">
-          GA4
-          注册使用会话归因，业务数据库注册使用首次注册系列归因，两者口径不同。GA4
-          和 Google Ads 无法排除测试账号。
-        </p>
-      </Card>
-      {loading && <p role="status">正在加载数据…</p>}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      <FunnelOverview data={data} />
-      <DailyTrendChart data={data} />
-      <CampaignTable data={data} />
-    </main>
-  );
+const tabs: { id: AdminDataTab; label: string }[] = [{ id: "overview", label: "经营总览" }, { id: "ads", label: "广告投放" }, { id: "product", label: "产品与创作" }, { id: "revenue", label: "变现与账单" }];
+const cache = new Map<string, unknown>();
+function getStatus(data: DashboardPayload): Record<string, {status?:string;lastSuccessAt?:string|null;lastRunAt?:string|null;coveredDates?:string[];errorSummary?:string|null;currentRangeCovered?:boolean}> { const s = data.tab === "overview" ? data.syncStatus : data.syncStatus; return s as unknown as ReturnType<typeof getStatus>; }
+function campaignOptions(data: DashboardPayload) { return data.filters.campaigns ?? []; }
+export function AdminDataDashboard({ initialTab, initialOptions, initialData }: { initialTab: AdminDataTab; initialOptions: DashboardOptions; initialData: DashboardPayload }) {
+  const router = useRouter(); const [tab,setTab]=useState(initialTab),[payload,setPayload]=useState<DashboardPayload>(initialData),[start,setStart]=useState(initialOptions.startDate),[end,setEnd]=useState(initialOptions.endDate),[market,setMarket]=useState(initialOptions.market??""),[campaign,setCampaign]=useState(initialOptions.campaignId??""),[exclude,setExclude]=useState(initialOptions.excludeTestAccounts),[busy,setBusy]=useState(false),[error,setError]=useState(""),[drawer,setDrawer]=useState(false);
+  const options = useMemo(()=>({startDate:start,endDate:end,market:market||undefined,campaignId:campaign||undefined,excludeTestAccounts:exclude}),[start,end,market,campaign,exclude]);
+  const urlFor = useCallback((nextTab:AdminDataTab, opts=options)=>{const p=new URLSearchParams({tab:nextTab,startDate:opts.startDate,endDate:opts.endDate,excludeTest:String(opts.excludeTestAccounts)});if(opts.market)p.set("market",opts.market);if(opts.campaignId)p.set("campaignId",opts.campaignId);return p;},[options]);
+  const keyFor = useCallback((nextTab:AdminDataTab,opts=options)=>[nextTab,opts.startDate,opts.endDate,opts.market??"",opts.campaignId??"",opts.excludeTestAccounts].join("|"),[options]);
+  const load = useCallback(async(nextTab:AdminDataTab,opts=options,replace=true)=>{const p=urlFor(nextTab,opts),key=keyFor(nextTab,opts); if(replace)router.replace(`/admin/data?${p.toString()}`,{scroll:false});setTab(nextTab);setBusy(true);setError("");if(cache.has(key)){setPayload(cache.get(key) as DashboardPayload);setBusy(false);return;}try{const response=await fetch(`/api/admin/data?${p.toString()}`,{cache:"no-store"});if(!response.ok)throw new Error();const result=await response.json() as DashboardPayload;cache.set(key,result);setPayload(result);}catch{setError("数据加载失败，请检查日期范围或登录状态后重试。");}finally{setBusy(false);}},[keyFor,options,router,urlFor]);
+  const applyOptions=(patch:Partial<typeof options>)=>{const next={...options,...patch};setStart(next.startDate);setEnd(next.endDate);setMarket(next.market??"");setCampaign(next.campaignId??"");setExclude(next.excludeTestAccounts);void load(tab,next);};
+  const onDrillDown=(targetTab:AdminDataTab,patch?:{campaignId?:string;market?:string;segment?:string})=>{const next={...options,market:patch?.market??options.market,campaignId:patch?.campaignId??options.campaignId};setMarket(next.market??"");setCampaign(next.campaignId??"");void load(targetTab,next);};
+  const sync=async(days?:number)=>{setBusy(true);setError("");try{const body=days?{days}:{startDate:start,endDate:end};const response=await fetch("/api/admin/data/sync",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});if(!response.ok)throw new Error();cache.clear();await load(tab,options,false);}catch{setError("同步失败，请查看数据源状态后重试。");setBusy(false);}};
+  const statuses=getStatus(payload);const healthy=Object.values(statuses).filter(x=>x&&typeof x==="object").length>=3&&Object.values(statuses).filter(x=>x&&typeof x==="object").every(x=>x.status==="success");const campaigns=campaignOptions(payload);
+  return <main className="mx-auto w-full max-w-screen-2xl space-y-5 px-4 py-5 sm:px-6 lg:px-8"><header className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between"><div><p className="text-xs font-semibold uppercase tracking-wide text-brand-blue">FL / INTERNAL ANALYTICS</p><h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">Flownana 内部决策后台</h1><p className="mt-2 text-sm text-muted-foreground">洛杉矶时区 · {start} 至 {end} · 对比前一等长周期</p></div><div className="flex flex-wrap items-end gap-2"><div className="flex flex-wrap gap-1">{[[7,"近 7 天"],[14,"近 14 天"],[30,"近 30 天"]].map(([d,label])=><Button key={d} size="sm" variant="outline" disabled={busy} onClick={()=>{const p=new URLSearchParams({preset:String(d),excludeTest:String(exclude)});const params=new URLSearchParams(p); void fetch(`/api/admin/data?${params.toString()}&tab=${tab}${market?`&market=${market}`:""}${campaign?`&campaignId=${campaign}`:""}`,{cache:"no-store"}).then(async r=>{if(!r.ok)throw new Error();const result=await r.json() as DashboardPayload;setPayload(result);setStart(result.range.startDate);setEnd(result.range.endDate);router.replace(`/admin/data?${urlFor(tab,{...options,startDate:result.range.startDate,endDate:result.range.endDate}).toString()}`,{scroll:false});}).catch(()=>setError("数据加载失败，请重试。"));}}>{label as string}</Button>)}</div><label className="text-xs text-muted-foreground">开始日期<input type="date" value={start} onChange={e=>setStart(e.target.value)} className="mt-1 block h-10 w-full rounded-ui border border-input bg-background px-2 text-sm text-foreground"/></label><label className="text-xs text-muted-foreground">结束日期<input type="date" value={end} onChange={e=>setEnd(e.target.value)} className="mt-1 block h-10 w-full rounded-ui border border-input bg-background px-2 text-sm text-foreground"/></label><Button variant="outline" size="sm" onClick={()=>applyOptions({})} disabled={busy}>自定义日期</Button><label className="text-xs text-muted-foreground">市场<select value={market} onChange={e=>applyOptions({market:e.target.value||undefined})} className="mt-1 block h-10 rounded-ui border border-input bg-background px-2 text-sm text-foreground"><option value="">全部</option>{["TW","JP","US","KR","other"].map(x=><option key={x} value={x}>{x==="other"?"其他":x}</option>)}</select></label><label className="text-xs text-muted-foreground">广告系列<select value={campaign} onChange={e=>applyOptions({campaignId:e.target.value||undefined})} className="mt-1 block h-10 max-w-44 rounded-ui border border-input bg-background px-2 text-sm text-foreground"><option value="">全部系列</option>{campaigns.map(x=><option key={x.id} value={x.id}>{x.name||x.id}</option>)}</select></label><label className="flex min-h-10 items-center gap-2 text-xs text-text-secondary"><input type="checkbox" checked={exclude} onChange={e=>applyOptions({excludeTestAccounts:e.target.checked})}/>排除测试账号</label><Button variant="outline" size="sm" onClick={()=>setDrawer(true)} className="gap-2"><Activity className={`h-4 w-4 ${healthy?"text-success":"text-warning"}`}/><span className="hidden sm:inline">● {healthy?"四源正常":"同步异常"}</span><ChevronDown className="h-4 w-4"/></Button><Button variant="ghost" size="icon" disabled={busy} aria-label="刷新数据" onClick={()=>{cache.delete(keyFor(tab));void load(tab,options,false)}}><RefreshCw className={`h-4 w-4 ${busy?"animate-spin":""}`}/></Button></div></header>
+    <nav className="flex min-w-0 gap-1 overflow-x-auto border-b border-border" aria-label="分析标签页">{tabs.map(item=><button key={item.id} onClick={()=>void load(item.id)} className={`min-h-11 shrink-0 border-b-2 px-4 text-sm font-medium transition-all duration-300 ${tab===item.id?"border-foreground text-foreground":"border-transparent text-muted-foreground hover:text-foreground"}`}>{item.label}</button>)}</nav>{error&&<div role="alert" className="rounded-ui border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</div>}{busy&&<p className="text-xs text-muted-foreground">正在加载数据…</p>}
+    {tab==="overview"&&payload.tab==="overview"&&<div className="space-y-4"><AlertBanner alerts={payload.alerts} onDrillDown={onDrillDown}/><KpiStrip data={payload as OverviewData}/><FunnelStepper data={payload}/><DailyTrendChart data={payload}/></div>}
+    {tab==="ads"&&payload.tab==="ads"&&<div className="space-y-4"><CampaignMatrix data={payload as AdsData} onDrillDown={onDrillDown}/><div className="grid min-w-0 gap-4 xl:grid-cols-2"><SearchTermTable data={payload}/><LandingPageTable data={payload}/></div><DeviceGeoPanel data={payload}/></div>}
+    {tab==="product"&&payload.tab==="product"&&<div className="space-y-4"><CohortCreditPanel data={payload as ProductData}/><div className="grid min-w-0 gap-4 xl:grid-cols-2"><ModelErrorPanel data={payload}/><RetentionPanel data={payload}/></div><UserJourneyPanel options={urlFor(tab)}/></div>}
+    {tab==="revenue"&&payload.tab==="revenue"&&<div className="space-y-4"><RevenueKpis data={payload as RevenueData}/><div className="grid min-w-0 gap-4 xl:grid-cols-2"><PlanMixPanel data={payload}/><CheckoutDiagnostics data={payload}/></div><TransactionsTable data={payload}/></div>}
+    <SyncStatusDrawer open={drawer} status={statuses} busy={busy} onClose={()=>setDrawer(false)} onSync={sync}/>
+  </main>;
 }

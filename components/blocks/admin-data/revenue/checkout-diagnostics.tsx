@@ -1,0 +1,4 @@
+import type { RevenueData } from "../types";
+import { Panel, Metric, DataTable } from "../shared";
+import { formatNumber } from "../format";
+export function CheckoutDiagnostics({data}:{data:RevenueData}) { const c=data.checkoutDiagnostics; return <div className="space-y-4"><Panel title="结账漏斗"><div className="grid grid-cols-1 gap-3 sm:grid-cols-3"><Metric label="成功" value={formatNumber(c.succeeded)}/><Metric label="放弃或过期" value={formatNumber(c.abandonedOrExpired)}/><Metric label="支付失败" value={formatNumber(c.paymentFailed)}/></div><p className="text-xs text-muted-foreground">区间内结账总数：{formatNumber(c.totalCheckouts)}</p></Panel><Panel title="Stripe 失败代码"><DataTable rows={c.failureCodes as unknown as Record<string,unknown>[]} columns={[{key:"code",label:"代码"},{key:"message",label:"信息"},{key:"count",label:"次数",render:v=>formatNumber(v as number)},{key:"affectedUsers",label:"用户",render:v=>formatNumber(v as number)}]}/></Panel></div>; }

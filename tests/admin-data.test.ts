@@ -35,10 +35,13 @@ import { createSourceLoader } from "./helpers/load-source.ts";
 import { exchangeGoogleRefreshToken } from "../lib/admin-data/google-auth.ts";
 import {
   resolveCampaign,
+  parseCampaignMeta,
   UNATTRIBUTED_CAMPAIGN_KEY,
 } from "../lib/admin-data/campaigns.ts";
 import {
   dashboardParameters,
+  journeyListParameters,
+  sanitizeMediaUrl,
   syncParameters,
 } from "../lib/admin-data/validation.ts";
 
@@ -60,7 +63,7 @@ test("dashboard and sync requests reject invalid ranges and options", () => {
   assert.throws(() =>
     dashboardParameters(new URLSearchParams("campaignId=anything")),
   );
-  assert.throws(() => syncParameters({ days: 31 }));
+  assert.throws(() => syncParameters({ days: 36 }));
   assert.throws(() => syncParameters({ sources: ["invalid"] }));
   assert.throws(() =>
     syncParameters({ startDate: "2026-02-01", endDate: "2026-01-01" }),
@@ -99,7 +102,7 @@ test("sync route enforces authorization, validates requests, and returns no-stor
   status = 403;
   assert.equal((await route.POST(request())).status, 403);
   authorized = true;
-  assert.equal((await route.POST(request('{"days":31}'))).status, 400);
+  assert.equal((await route.POST(request('{"days":36}'))).status, 400);
   const result = await route.POST(request());
   assert.equal(result.status, 200);
   assert.equal(result.headers.get("cache-control"), "private, no-store");
@@ -113,6 +116,32 @@ test("campaign mapping combines known and synced names", () => {
     "JP",
   );
   assert.equal(resolveCampaign(UNATTRIBUTED_CAMPAIGN_KEY).name, null);
+});
+test("V2 campaign metadata, filters, journeys, and media URL validation", () => {
+  assert.deepEqual(parseCampaignMeta("FN_TW_Search_NanoBanana3_01"), { market: "TW", theme: "NanoBanana3" });
+  assert.deepEqual(parseCampaignMeta("FN_JP_Search_ImageToVideo_02"), { market: "JP", theme: "ImageToVideo" });
+  for (const market of ["US", "KR"]) assert.equal(parseCampaignMeta(`FN_${market}_Search_Other_01`).market, market);
+  assert.deepEqual(parseCampaignMeta("unclassified"), { market: "OTHER", theme: "Other" });
+  assert.equal(dashboardParameters(new URLSearchParams("tab=ads&market=TW&preset=14")).preset, "14");
+  assert.equal(journeyListParameters(new URLSearchParams("segment=paid&limit=3")).limit, 3);
+  assert.equal(sanitizeMediaUrl("https://media.example/image.png"), "https://media.example/image.png");
+  assert.equal(sanitizeMediaUrl("javascript:alert(1)"), null);
+  assert.equal(sanitizeMediaUrl("data:image/png;base64,abc"), null);
+});
+test("dashboard alert rules sort severity and cap output at three", () => {
+  const load = createSourceLoader({});
+  const { evaluateDashboardAlerts } = load<typeof import("../lib/admin-data/alerts.ts")>("lib/admin-data/alerts.ts");
+  const alerts = evaluateDashboardAlerts({ modelFailureRate: 0.2, modelSubmissions: 10, campaigns: [{ campaignId: "123", spendUsd: 40, signups: 0, successCreators: 0 }], adsConversions: 9, dbSignups: 5, clicks: 50, sessions: 20, creditsExhaustedNewUsers: 8, pricingViewRate: 0.2 });
+  assert.equal(alerts.length, 3);
+  assert.equal(alerts[0].targetTab, "product");
+  assert.equal(alerts[1].severity, "warning");
+  assert.ok(alerts.some(alert => alert.filterPatch?.campaignId === "123"));
+});
+test("GA4 landing page normalization removes query, hash, repeated slashes, and trailing slash", () => {
+  const load = createSourceLoader({ "@/lib/prisma": { prisma: {} }, "./google-auth.ts": { getGa4AccessToken: async () => "" } });
+  const { normalizeLandingPage } = load<typeof import("../lib/admin-data/ga4.ts")>("lib/admin-data/ga4.ts");
+  assert.equal(normalizeLandingPage("//video//create/?source=x#top"), "/video/create");
+  assert.equal(normalizeLandingPage(undefined), "(not set)");
 });
 test("Google token exchange never exposes provider errors", async () => {
   const fetcher = async () => {
@@ -291,7 +320,7 @@ test("sync isolates a failed source from the next source", async () => {
     results.map((item) => item.status),
     ["failed", "success"],
   );
-  assert.equal(updates[0].errorSummary, "Source sync failed");
+  assert.ok(updates.some((update) => update.errorSummary === "Source sync failed"));
 });
 
 test("dashboard helpers deduplicate, exclude and distinguish missing values", () => {
@@ -339,7 +368,7 @@ test("dashboard GET authorizes before validation and returns private results", a
         status === 200 ? { ok: true } : { ok: false, status },
     },
     "@/lib/admin-data/query": {
-      getDashboardData: async () => {
+      getAdminDataByTab: async () => {
         calls++;
         return { funnel: [] };
       },
@@ -381,13 +410,16 @@ test("dashboard query keeps GA4 range users distinct from daily rows and combine
     coveredDates: ["2026-01-01", "2025-12-31"],
   };
   const gaCalls: unknown[] = [];
-  const group = async ({ by }: { by: string[] }) =>
-    by.includes("type")
+  const generationFilters: Array<Record<string, unknown>> = [];
+  const group = async ({ by, where }: { by: string[]; where?: Record<string, unknown> }) => {
+    if (where && "status" in where) generationFilters.push(where);
+    return by.includes("type")
       ? [
           { userId: "u1", type: "image", _count: { _all: 2 } },
           { userId: "u1", type: "video", _count: { _all: 1 } },
         ]
       : [{ userId: "u1" }];
+  };
   const prisma = {
     marketingSyncRun: {
       findFirst: async () => run,
@@ -460,6 +492,8 @@ test("dashboard query keeps GA4 range users distinct from daily rows and combine
   assert.equal(result.campaigns[0].id, UNATTRIBUTED_CAMPAIGN_KEY);
   assert.equal(result.campaigns[0].sessions, 3);
   assert.equal(gaCalls.length, 2);
+  assert.ok(generationFilters.some(where => where.status === "success"));
+  assert.equal(generationFilters.some(where => where.status === "completed"), false);
 });
 
 test("payer headcount uses production purchase users and signup campaign attribution", async () => {
@@ -693,4 +727,63 @@ test("sync status retains the latest success when a later run fails", async () =
     ).length,
     3,
   );
+});
+
+test("V2 query modules return typed tab contracts on empty source data", async () => {
+  const empty = { findMany: async () => [], findFirst: async () => null, groupBy: async () => [], count: async () => 0, findUnique: async () => null };
+  const prisma = new Proxy({}, { get: () => empty });
+  const load = createSourceLoader({
+    "@/lib/prisma": { prisma },
+    "./auth.ts": { getExcludedAccountFilter: async () => [] },
+    "./query-shared.ts": { loadSyncStatus: async () => ({ allHealthy: false, latestCoveredDate: null }), loadSyncedCampaignNameMap: async () => ({}), SUCCESS_GENERATION_STATUS: "success", FAILED_GENERATION_STATUS: "failed", safeRate: (n: number, d: number) => d ? n / d : null, moneyFromMinor: (n: number | bigint) => Number(n) / 100 },
+    "./campaigns.ts": { resolveCampaign: (id: string) => ({ campaignId: id, name: null, market: "OTHER", theme: "Other" }) },
+    "./dates.ts": { losAngelesDayRangeToUtc: () => ({ startUtc: new Date("2026-01-01T00:00:00Z"), endUtc: new Date("2026-01-02T00:00:00Z") }), enumerateDays: () => ["2026-01-01"], formatLosAngelesDate: () => "2026-01-01", addDaysToDateString: (day: string) => day },
+    "./validation.ts": { sanitizeMediaUrl: (url: string) => url },
+  });
+  const options = { startDate: "2026-01-01", endDate: "2026-01-01", excludeTestAccounts: false };
+  const ads = await load<typeof import("../lib/admin-data/query-ads.ts")>("lib/admin-data/query-ads.ts").getAdsData(options);
+  const product = await load<typeof import("../lib/admin-data/query-product.ts")>("lib/admin-data/query-product.ts").getProductData(options);
+  const revenue = await load<typeof import("../lib/admin-data/query-revenue.ts")>("lib/admin-data/query-revenue.ts").getRevenueData(options);
+  const journeys = await load<typeof import("../lib/admin-data/query-journeys.ts")>("lib/admin-data/query-journeys.ts").getJourneyList({ ...options, segment: "all", limit: 10 });
+  assert.equal(ads.tab, "ads"); assert.deepEqual(ads.campaigns, []);
+  assert.equal(product.tab, "product"); assert.equal(product.cohortFunnel.registered, 0);
+  assert.equal(revenue.tab, "revenue"); assert.equal(revenue.kpis.netRevenueUsd, 0);
+  assert.deepEqual(journeys.segmentCounts, { all: 0, zero_submit: 0, failed_churn: 0, credits_exhausted: 0, checkout_abandoned: 0, paid: 0 });
+});
+
+test("overview V2 output routes its legacy computation through the established compatibility query", async () => {
+  const keys = ["impressions", "clicks", "siteUsers", "signups", "creators", "pricingViewUsers", "checkoutUsers", "payers"];
+  const legacy = { range: { startDate: "2026-01-01", endDate: "2026-01-01" }, previousRange: { startDate: "2025-12-31", endDate: "2025-12-31" }, sources: {}, campaigns: [], daily: [], funnel: keys.map(key => ({ key, label: key, value: 0, previousValue: 0, status: "ok" })), ga4RangeUsers: { status: "ok", signUpUsers: 0, beginCheckoutUsers: 0 }, business: { imageGenerations: 0, videoGenerations: 0, submittedUsers: 0 }, reconciliation: { revenue: [], refunds: [], sessions: 0 } };
+  const load = createSourceLoader({ "./query.ts": { getDashboardData: async () => legacy }, "./alerts.ts": { evaluateDashboardAlerts: () => [] }, "./campaigns.ts": { resolveCampaign: (id: string) => ({ name: id, market: "OTHER", theme: "Other" }) }, "./dates.ts": { enumerateDays: () => ["2026-01-01"], losAngelesDayRangeToUtc: () => ({ startUtc: new Date(0), endUtc: new Date(1) }) }, "./query-shared.ts": { previousPeriodDelta: () => null, safeRate: () => null, FAILED_GENERATION_STATUS: "failed", SUCCESS_GENERATION_STATUS: "success", loadSyncedCampaignNameMap: async () => ({}) }, "@/lib/prisma": { prisma: { generation: { findMany: async () => [] }, marketingStripePaymentDaily: { findMany: async () => [] }, signupBonusDecision: { count: async () => 0 } } }, "./auth.ts": { getExcludedAccountFilter: async () => [] } });
+  const result = await load<typeof import("../lib/admin-data/query-overview.ts")>("lib/admin-data/query-overview.ts").getOverviewData({ startDate: "2026-01-01", endDate: "2026-01-01", excludeTestAccounts: false });
+  assert.equal(result.tab, "overview"); assert.equal(result.trends.length, 1); assert.deepEqual(result.alerts, []);
+});
+
+test("journey detail and both journey API routes enforce privacy and response boundaries", async () => {
+  const queryLoad = createSourceLoader({ "@/lib/prisma": { prisma: { user: { findUnique: async () => null } } }, "./auth.ts": { getExcludedAccountFilter: async () => [] } });
+  const queries = queryLoad<typeof import("../lib/admin-data/query-journeys.ts")>("lib/admin-data/query-journeys.ts");
+  assert.equal(await queries.getUserJourneyDetail("missing-user"), null);
+  let authorized = false;
+  const dependencies = { "@/lib/admin-data/auth": { requireAdminDataSession: async () => authorized ? { ok: true } : { ok: false, status: 401 } }, "@/lib/admin-data/query-journeys": { getJourneyList: async () => ({ segmentCounts: {}, items: [] }), getUserJourneyDetail: async () => null }, "@/lib/admin-data/validation": { journeyListParameters: () => ({ startDate: "2026-01-01", endDate: "2026-01-01", excludeTestAccounts: true, segment: "all", limit: 25 }) } };
+  const listRoute = createSourceLoader(dependencies)<typeof import("../app/api/admin/data/journeys/route.ts")>("app/api/admin/data/journeys/route.ts");
+  let response = await listRoute.GET(new Request("https://example.org/api/admin/data/journeys"));
+  assert.equal(response.status, 401);
+  authorized = true;
+  response = await listRoute.GET(new Request("https://example.org/api/admin/data/journeys"));
+  assert.equal(response.status, 200); assert.equal(response.headers.get("cache-control"), "private, no-store");
+  const detailRoute = createSourceLoader(dependencies)<typeof import("../app/api/admin/data/journeys/[userId]/route.ts")>("app/api/admin/data/journeys/[userId]/route.ts");
+  response = await detailRoute.GET(new Request("https://example.org/api/admin/data/journeys/user-1"), { params: Promise.resolve({ userId: "user-1" }) });
+  assert.equal(response.status, 404);
+  response = await detailRoute.GET(new Request("https://example.org/api/admin/data/journeys/invalid.user"), { params: Promise.resolve({ userId: "invalid.user" }) });
+  assert.equal(response.status, 400);
+});
+
+test("Stripe analytics sync refuses non-live credentials before touching provider or database", async () => {
+  const previous = process.env.STRIPE_SECRET_KEY;
+  delete process.env.STRIPE_SECRET_KEY;
+  let calls = 0;
+  const load = createSourceLoader({ "@/lib/stripe": { getStripe: () => { calls++; throw new Error("must not initialize"); } }, "@/lib/prisma": { prisma: {} }, "./auth.ts": { getExcludedAccountFilter: async () => [] } });
+  const stripe = load<typeof import("../lib/admin-data/stripe.ts")>("lib/admin-data/stripe.ts");
+  try { await assert.rejects(stripe.syncStripe({ startDate: "2026-01-01", endDate: "2026-01-01" }), /Stripe sync failed/); assert.equal(calls, 0); }
+  finally { if (previous === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = previous; }
 });

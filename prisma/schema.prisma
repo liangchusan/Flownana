@@ -32,6 +32,8 @@ model User {
   analyticsReports AnalyticsReport[]
   signupCampaign     SignupCampaign?
   signupBonusDecision SignupBonusDecision?
+
+  @@index([createdAt(sort: Desc)])
 }
 
 // Pending OAuth attempts contain only opaque proofs. Campaign data is set at new-account creation.
@@ -91,6 +93,7 @@ model CheckoutReservation {
 
   // SQL migration adds unique(userId) WHERE closedAt IS NULL.
   @@index([userId, createdAt])
+  @@index([createdAt(sort: Desc)])
 }
 
 // Filled once, outside customer requests, after old checkout writers are drained.
@@ -206,6 +209,7 @@ model Generation {
   @@index([userId, createdAt(sort: Desc)])
   @@index([userId, type, createdAt(sort: Desc)])
   @@index([type, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc), status])
 }
 
 model MediaAsset {
@@ -376,12 +380,53 @@ model MarketingGoogleAdsDaily {
   impressions Int
   clicks Int
   costMicros BigInt
+  conversions Float @default(0)
+  allConversions Float @default(0)
   currencyCode String
   syncedAt DateTime
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@unique([accountId, reportDate, campaignId])
   @@index([reportDate, campaignId])
+}
+
+model MarketingGoogleAdsDeviceDaily {
+  id String @id @default(cuid())
+  accountId String
+  reportDate String
+  campaignId String
+  device String
+  impressions Int
+  clicks Int
+  costMicros BigInt
+  conversions Float @default(0)
+  currencyCode String
+  syncedAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([accountId, reportDate, campaignId, device])
+  @@index([reportDate, device, campaignId])
+}
+
+model MarketingGoogleAdsSearchTermDaily {
+  id String @id @default(cuid())
+  accountId String
+  reportDate String
+  campaignId String
+  campaignName String
+  searchTermHash String
+  searchTerm String
+  matchType String
+  impressions Int
+  clicks Int
+  costMicros BigInt
+  conversions Float @default(0)
+  currencyCode String
+  syncedAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([accountId, reportDate, campaignId, searchTermHash, matchType])
+  @@index([reportDate, campaignId, costMicros(sort: Desc)])
 }
 
 model MarketingGa4SessionDaily {
@@ -393,12 +438,38 @@ model MarketingGa4SessionDaily {
   campaignName String
   sessions Int
   activeUsers Int
+  engagedSessions Int @default(0)
+  sessionDurationSec Float @default(0)
   coverageStatus String
   syncedAt DateTime
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@unique([propertyId, reportDate, channelGroup, campaignKey])
   @@index([reportDate, campaignKey])
+}
+
+model MarketingGa4BreakdownDaily {
+  id String @id @default(cuid())
+  propertyId String
+  reportDate String
+  dimensionType String
+  dimensionValue String
+  channelGroup String
+  campaignKey String
+  sessions Int
+  activeUsers Int
+  engagedSessions Int @default(0)
+  sessionDurationSec Float @default(0)
+  signUpEvents Int @default(0)
+  pricingViewEvents Int @default(0)
+  beginCheckoutEvents Int @default(0)
+  purchaseEvents Int @default(0)
+  coverageStatus String
+  syncedAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([propertyId, reportDate, dimensionType, dimensionValue, channelGroup, campaignKey])
+  @@index([reportDate, dimensionType, campaignKey])
 }
 
 model MarketingGa4EventDaily {
@@ -435,6 +506,32 @@ model MarketingStripePaymentDaily {
   updatedAt DateTime @updatedAt
   @@unique([accountId, reportDate, currency, campaignKey, excludedAccount])
   @@index([reportDate, campaignKey])
+}
+
+model MarketingStripeTransaction {
+  id String @id @default(cuid())
+  accountId String
+  stripeObjectId String
+  kind String
+  reportDate String
+  occurredAt DateTime
+  currency String
+  amountMinor BigInt
+  customerId String?
+  userId String?
+  campaignKey String
+  excludedAccount Boolean @default(false)
+  planType String?
+  billingCycle String?
+  billingReason String?
+  failureCode String?
+  failureMessage String?
+  syncedAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([accountId, stripeObjectId, kind])
+  @@index([reportDate, kind, excludedAccount])
+  @@index([campaignKey, reportDate])
 }
 
 model MarketingSyncRun {

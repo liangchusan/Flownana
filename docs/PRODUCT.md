@@ -2278,42 +2278,58 @@ Wan 带参考视频最长 15 秒等限制在选中模型的参数区提示，简
 
 2026-09-14 UI补充：统一素材入口菜单移除底部数量和大小说明，所有输入限制与超限错误提示保持。
 
-## 23. 内部获客与付费看板（`/admin/data`，2026-12-12 已批准 V1 精简版本地开发）
+## 23. 内部获客与付费看板（`/admin/data`，2026-12-14 已批准 V2 决策后台重构）
 
-为替代 Looker Studio 混表方案，在 Flownana 站内增加仅限授权运营账号访问的只读获客与付费看板（本地开发与验证阶段，未授权生产数据库迁移及生产部署）。
+为替代 Looker Studio 混表方案并直接辅助广告投放优化与产品转化优化，在 Flownana 站内提供仅限授权运营账号访问的内部数据决策后台。
 
-### 23.1 入口与权限边界
+### 23.1 入口、权限与访问边界
 
-- 固定路由：`/admin/data`，设置 `robots: noindex, nofollow`，不进入多语言路由前缀重写。
+- 固定路由：`/admin/data`（支持 `?tab=overview|ads|product|revenue` 与筛选参数同步 URL），设置 `robots: noindex, nofollow`，不进入多语言路由前缀重写。
 - 认证与授权：复用现有 NextAuth Google 登录；服务端强制校验 `session.user.emailVerified === true` 且邮箱命中服务端环境变量 `ADMIN_ANALYTICS_EMAILS`（不写入代码或文档）。未登录返回 401/登录引导，非白名单账号返回 403 且不泄露任何业务或汇总数据。
-- 数据接口：`GET /api/admin/data`（仅管理员 Session 可访问，`Cache-Control: private, no-store`）；`POST /api/admin/data/sync`（管理员 Session 或 `Authorization: Bearer ${CRON_SECRET}` 可触发）。
+- 数据接口：
+  - `GET /api/admin/data?tab=overview|ads|product|revenue`（仅管理员 Session 可访问，按 Tab 懒加载，`Cache-Control: private, no-store`）。
+  - `GET /api/admin/data/journeys` 与 `GET /api/admin/data/journeys/[userId]`（仅管理员 Session 可访问，`Cache-Control: private, no-store`）：在「产品与创作」Tab 中支持管理员按流失/转化分段查看用户完整行为时间轴，包含邮箱、归因系列、赠金与积分状态、生成任务 Prompt 原文、参考与生成媒体缩略图/预览、模型/参数/耗时与完整错误字段（`errorCode`/`providerErrorCode`/`providerHttpStatus`/`rawError`），以及 Agent 对话轮次；绝不向 GA4/第三方上报或写入公开日志。
+  - `POST /api/admin/data/sync`（管理员 Session 或 `Authorization: Bearer ${CRON_SECRET}` 可触发，`maxDuration = 60`），支持全量或指定数据源按日回刷。
 - 内部测试/自付账号排除：通过服务端环境变量 `ANALYTICS_EXCLUDED_EMAILS` 与 `ANALYTICS_EXCLUDED_USER_IDS` 配置；看板默认排除这些账号，并支持切换“含测试账号”对照。
 
-### 23.2 时间口径与 8 步转化漏斗
+### 23.2 时间口径、分组规则与 4 大决策视角
 
-- 日历与时区：统一按 `America/Los_Angeles` 完整日历日计算；默认展示最近 7 个完整日，支持 7 天、30 天与自定义日期区间，并对比前一个等长完整区间；支持按广告系列筛选。
-- 转化阶段与口径（GA4 会话归因与 Supabase 首次注册归因并列标注，不强行计算跨来源逐人转化率）：
-  1. **广告展示次数**：Google Ads 正式账号按日与系列 ID 采集 `impressions`。
-  2. **广告点击次数**：Google Ads 正式账号按日与系列 ID 采集 `clicks`（含微单位花费与币种）。
-  3. **网站浏览人数**：GA4 属性区间去重 `activeUsers`（并列展示 `sessions`）。
-  4. **新注册人数**：Supabase `User.createdAt` 新账号数（按 `SignupCampaign` 中 `environment = 'production'` 归属注册系列，保留未知归因；并列 GA4 `sign_up` 人数/事件数与已有账号登录说明）。
-  5. **创作人数**：Supabase `Generation` 中 `status = 'completed' AND type IN ('image', 'video')` 去重 `userId`，分列图片与视频任务数/人数及总去重人数，并列提交生成人数与 GA4 `generation_completed`。
-  6. **套餐曝光人数**：GA4 区间去重 `activeUsers`（`eventName = 'pricing_view'`）。
-  7. **开始结账人数**：Supabase `CheckoutReservation`（`stripeSessionId IS NOT NULL`）与 `LegacyCheckout` 去重 `userId`，并列 GA4 `begin_checkout`。
-  8. **支付成功人数与 Stripe 实收**：Stripe 正式账户成功收款笔数与金额（按原币种展示），退款按退款发生日单列；按已关联 `User.stripeCustomerId` → `SignupCampaign` 归属注册系列，未知归属保留在全站与待归因中，并列站内 `AnalyticsReport`（`purchase`）与 GA4 `purchase` 对账。
+- 日历与时区：统一按 `America/Los_Angeles` 完整日历日计算；支持 `近 7 天`（默认）、`近 14 天`、`近 30 天` 与自定义区间，并自动对比前一个等长完整区间；全局支持按**市场（TW/JP/US/KR/其他）**、**广告系列**与**排除测试账号**筛选；同步状态收拢于顶栏健康胶囊与侧滑抽屉，不挤占首屏。
+- 市场与投放主题自动解析：默认按系列命名规范（如 `FN_TW_Search_NanoBanana3_01`、`FN_JP_Search_ImageToVideo_02`）自动提取市场与产品主题，未命中归入“其他”。
+- 4 个核心决策 Tab：
+  1. **经营总览（Overview）**：
+     - 顶部规则驱动**异常提醒条**（最多 3 条，覆盖模型高失败率 ≥ 15%、高花费低转化系列 ≥ \$30 且 CPA 超均值 1.8x、Ads 转化回传偏差 > 25%、点击→进站抵达率 < 70%、赠金耗尽未转化池），点击带筛选下钻至对应 Tab。
+     - **6 大北极星卡片**：广告花费（Ads）、Stripe 净实收与 ROAS、新注册与 CPA（DB）、首创激活人数与激活成本（DB）、生成成功率（DB）、付费转化人数与 CAC（Stripe/DB）。
+     - **9 步端到端转化漏斗**（修正 V1 `Generation.status` 判定为 `'success'`，并将提交与成功拆分）：1 广告展示 → 2 广告点击（CTR/CPC） → 3 进站独立访客（GA4 区间去重 + 会话与互动率） → 4 新注册人数（DB，并列 GA4 `sign_up` 与赠金发放率） → 5 提交创作人数（DB，图/视/Agent） → 6 成功创作人数（DB `status = 'success'`） → 7 套餐曝光人数（GA4 `pricing_view`） → 8 开始结账人数（DB `CheckoutReservation`/`LegacyCheckout`，并列 GA4 `begin_checkout`） → 9 支付成功人数与 Stripe 净实收。跨源转化率以虚线提示、站内同源率以实线标示。
+     - **3 视角日趋势图**：切换查看「获客效率」「创作与稳定性」「投入产出」。
+  2. **广告投放（Ads & Traffic）**：
+     - **系列效率矩阵**：支持按系列 / 市场 / 投放主题切换分组与排序，并列 Google Ads `conversions` 与 Supabase 真实归因注册偏差，支持点击行一键下钻该系列的用户行为。
+     - **搜索词诊断（`search_term_view`）**：支持筛选高花费 0 转化词（建议否词）并一键复制否定词列表。
+     - **GA4 落地页 × 渠道承接质量表**：归一化路径后的会话、互动率、平均停留时长与关键事件转化率。
+     - **设备（Mobile/Desktop/Tablet）与国家/地区对比**：联动 Ads 花费/点击与 GA4 互动/转化、赠金地区拦截情况。
+  3. **产品与创作（Product & AI）**：
+     - **新用户注册队列（Cohort）与积分消耗**：严格以所选区间内注册的新用户为分母，展示赠金资格分布（`SignupBonusDecision`：`granted`/`ip_limit`/`country_ineligible`）、免费积分消耗池（未用/使用中/已耗尽）、广告意图与首次创作类型匹配度。
+     - **模型表现与失败诊断**：按 `modelOptionId` × 模式（文生图/图生图/文生视频/图生视频）展示尝试人数、提交/成功次数、成功率、P50/P90 耗时、积分消耗与 Top 失败码；按 `errorCode`/`providerErrorCode`/`providerHttpStatus` 聚合失败原因及失败后流失率。
+     - **功能分布与轻量留存**：直接图片 / 直接视频 / Agent 对话对比，以及基于真实创作行为的 D0/D1/D3/D7 留存表。
+     - **管理员用户旅程抽查器**：按分段（`0 提交`、`失败后流失`、`积分耗尽未付费`、`结账未付`、`已付费`）查看用户列表与单用户完整时间轴（含邮箱、Prompt、输入/输出媒体预览与完整报错）。
+  4. **变现与账单（Revenue & Stripe）**：
+     - 收入核心 6 卡（总实收、退款/退款率、净实收、活跃订阅数与估算 MRR、待取消订阅、ARPPU）。
+     - 套餐（Starter/Pro/Max × 月/年付）与交易类型（首购 / 续费 / 升级）结构。
+     - 结账放弃 vs Stripe 支付失败码诊断（拒付/余额不足/3DS 失败）。
+     - 归因交易明细表与首付中位耗时、付费前中位创作次数基准。
 
 ### 23.3 私有数据表、同步与降级规则
 
-- 在现有 `public` schema 新增 5 张受 RLS 保护的表（仅 `flownana_app` 拥有读写策略，`anon`/`authenticated`/`service_role` 零权限）：
-  - `MarketingGoogleAdsDaily`、`MarketingGa4SessionDaily`、`MarketingGa4EventDaily`、`MarketingStripePaymentDaily`、`MarketingSyncRun`。
-- GA4 区间去重人数：看数时由服务端按所选区间实时查询 GA4 Data API（带短缓存），绝不将日表 `activeUsers` 直接跨日相加；若实时接口不可用或超时，界面明确提示降级状态。
-- 同步与调度：Google Ads（REST `googleAds:searchStream`，Standard Developer Token）、GA4（Service Account Data API）与 Stripe 每日通过独立 GitHub Actions Cron（UTC 09:00）回刷最近 7 个完整日，并支持手动按日期重跑；不占用 `vercel.json` 两条 Hobby Cron 名额。单源失败保留最后一次成功数据并在状态栏标明异常。
+- 在现有 `public` schema 维护受 RLS 保护的营销表（仅 `flownana_app` 拥有读写策略，`anon`/`authenticated`/`service_role` 零权限）：
+  - 既有 5 表：`MarketingGoogleAdsDaily`（增补 `conversions`/`allConversions`）、`MarketingGa4SessionDaily`（增补 `engagedSessions`/`sessionDurationSec`）、`MarketingGa4EventDaily`、`MarketingStripePaymentDaily`、`MarketingSyncRun`。
+  - V2 新增 4 表：`MarketingGoogleAdsDeviceDaily`、`MarketingGoogleAdsSearchTermDaily`、`MarketingGa4BreakdownDaily`（统一承载 `landing_page`/`device`/`country`）、`MarketingStripeTransaction`（单笔收款/失败/退款明细）。
+- 现有业务表补充只读聚合索引（`User.createdAt`、`Generation(createdAt, status)`、`CheckoutReservation.createdAt`），不改变任何业务表结构与线上业务行为。
+- 同步与降级：Google Ads（3 路并行 `searchStream`）、GA4（`batchRunReports` + Overview 实时去重短缓存）与 Stripe（`charges` 含失败 + `refunds`，受限密钥缺 `Invoices:Read` 时自动回退业务库匹配套餐）每日通过 GitHub Actions Cron（UTC 09:00）回刷最近 7 个完整日，并支持手动回刷；单源或局部扩展失败保留最后一次成功数据并在抽屉标明异常。
+- 前台第 12 节既有的 6 个核心 GA4 事件合同保持不变。
 
-### 23.4 精简版界面与验收边界
+### 23.4 验收边界
 
-- 页面结构（遵循 `docs/DESIGN.md` Runway × Flownana 语义化 Token 与响应式规范）：顶部控制栏（日期范围、系列筛选、排除测试账号开关、四源同步状态与覆盖日、管理员手动同步按钮）→ 8 步转化漏斗指标卡 → 1 张精简每日核心趋势图 → 1 张分系列对账明细表（区分 `0`、未知归因与缺数）。
-- 验收要求：
-  1. 未登录与非白名单账号访问 `/admin/data` 与 `/api/admin/data` 均被拒绝且无数据泄露；`POST /api/admin/data/sync` 校验 Session 或 `CRON_SECRET`。
-  2. 单元测试覆盖权限拦截、洛杉矶时区与夏令时边界、Ads/GA4/Stripe 同步幂等与失败保留、GA4 区间去重与降级、业务库去重与排除测试账号逻辑。
-  3. 桌面 1440px 与手机 390px 检查无横向溢出与控制台报错，通过 `tsc`、`test`、`lint`、`design:check` 与 `build`。
-  4. 真实四源凭证接入、单日对账、正式库迁移与生产部署须另行获得明确授权。
+1. 所有 `/api/admin/data*` 接口严格拦截未登录（401）与非白名单账号（403），响应携带 `Cache-Control: private, no-store`，用户旅程媒体 URL 仅允许安全 `http/https` 协议。
+2. 单元测试覆盖 `Generation.status = 'success'` 修正、市场/主题解析、告警规则引擎、Ads 搜索词哈希去重、GA4 路径归一化、Stripe 双写与回退、用户旅程时间轴拼装与权限拦截。
+3. 桌面 1440px 与手机 390px 检查 4 个 Tab、同步抽屉与用户旅程抽屉无横向溢出与控制台报错，通过 `tsc`、`test`、`lint`、`design:check` 与 `build`。
+4. 正式库迁移与生产部署须在本地四源实测与构建验收完成后单独获得明确授权。
